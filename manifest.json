@@ -1,0 +1,56 @@
+{
+  "name": "Meridian Suite — 작업의 기준선 워크벤치",
+  "short_name": "Meridian",
+  "description": "집중 타이머, 디자인 토큰·대비 계산, 반응형 그리드 인스펙터, 스니펫 메모를 한 화면에 모은 브라우저 워크스페이스.",
+  "lang": "ko",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0C0E11",
+  "theme_color": "#0C0E11",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "집중 타이머",
+      "short_name": "집중",
+      "description": "오늘의 기준선 집중 타이머와 핵심 작업 3개",
+      "url": "./#focus"
+    },
+    {
+      "name": "토큰 · 대비",
+      "short_name": "토큰",
+      "description": "디자인 토큰과 WCAG 명도 대비 계산",
+      "url": "./#tokens"
+    },
+    {
+      "name": "메모 · 스니펫",
+      "short_name": "메모",
+      "description": "마크다운·코드 스니펫 메모장",
+      "url": "./#notes"
+    }
+  ]
+}
