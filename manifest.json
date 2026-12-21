@@ -1,7 +1,7 @@
 {
-  "name": "Meridian Suite — 작업의 기준선 워크벤치",
+  "name": "Meridian Suite — 7가지 일상 도구",
   "short_name": "Meridian",
-  "description": "집중 타이머, 디자인 토큰·대비 계산, 반응형 그리드 인스펙터, 스니펫 메모를 한 화면에 모은 브라우저 워크스페이스.",
+  "description": "노트, 포커스 스프린트, 캘린더, 가계부, 타이핑 연습, 급여계산기, 감정관리 노트를 한 화면에 모은 설치형 작업실.",
   "lang": "ko",
   "dir": "ltr",
   "id": "./",
@@ -10,9 +10,9 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#0C0E11",
-  "theme_color": "#0C0E11",
-  "categories": ["productivity", "utilities"],
+  "background_color": "#0E0F11",
+  "theme_color": "#F3F1EC",
+  "categories": ["productivity", "utilities", "lifestyle"],
   "icons": [
     {
       "src": "./icon-192.png",
@@ -35,22 +35,46 @@
   ],
   "shortcuts": [
     {
-      "name": "집중 타이머",
-      "short_name": "집중",
-      "description": "오늘의 기준선 집중 타이머와 핵심 작업 3개",
+      "name": "노트",
+      "short_name": "노트",
+      "description": "폴더·태그·마크다운과 타임스탬프 북마크 메모장",
+      "url": "./#notes"
+    },
+    {
+      "name": "포커스 스프린트",
+      "short_name": "포커스",
+      "description": "작업별 집중 타이머와 통계",
       "url": "./#focus"
     },
     {
-      "name": "토큰 · 대비",
-      "short_name": "토큰",
-      "description": "디자인 토큰과 WCAG 명도 대비 계산",
-      "url": "./#tokens"
+      "name": "캘린더",
+      "short_name": "캘린더",
+      "description": "월간·주간·아젠다 일정과 D-Day",
+      "url": "./#calendar"
     },
     {
-      "name": "메모 · 스니펫",
-      "short_name": "메모",
-      "description": "마크다운·코드 스니펫 메모장",
-      "url": "./#notes"
+      "name": "가계부",
+      "short_name": "가계부",
+      "description": "수입·지출·예산·고정지출 관리",
+      "url": "./#ledger"
+    },
+    {
+      "name": "타이핑 연습",
+      "short_name": "타이핑",
+      "description": "한글·영문·코드 타자 연습",
+      "url": "./#typing"
+    },
+    {
+      "name": "급여계산기",
+      "short_name": "급여",
+      "description": "주휴수당·야간·4대보험 실수령액 계산",
+      "url": "./#payroll"
+    },
+    {
+      "name": "감정노트",
+      "short_name": "감정",
+      "description": "시간대별 감정 기록과 회복 루틴",
+      "url": "./#mood"
     }
   ]
 }
