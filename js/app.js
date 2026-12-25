@@ -3,7 +3,7 @@
   'use strict';
   var MS = window.MS;
   var $ = MS.$, $$ = MS.$$, esc = MS.esc;
-  var APP_VERSION = '2.0.0';
+  var APP_VERSION = '2.1.0';
   var APP_URL = 'https://tarrypotter.github.io/Meridian-Suite/';
   var MOD_LABEL = { notes: '노트', focus: '포커스', calendar: '캘린더', ledger: '가계부', typing: '타이핑', payroll: '급여계산기', mood: '감정노트' };
   var MOD_DESC = {
@@ -31,7 +31,7 @@
     });
     $$('.bnav-item[data-go]').forEach(function (b) { b.setAttribute('data-on', b.getAttribute('data-go') === id ? 'true' : 'false'); });
     if (!opts || !opts.noHash) {
-      try { history.replaceState(null, '', '#' + id); } catch (e) { location.hash = id; }
+      try { history.replaceState(history.state, '', '#' + id); } catch (e) { location.hash = id; }
     }
     var mod = MS.modules[id];
     if (mod && mod.show) { try { mod.show(); } catch (e) {} }
@@ -334,6 +334,66 @@
     });
   }
 
+  /* ---------- 뒤로 가기 ---------- */
+  /* 휴대폰 뒤로 가기: 열린 창 → 이전 화면 → 앱 밖 순서로 물러난다.
+     depth()는 지금 몇 겹 들어와 있는지, closeTop()은 맨 위 한 겹을 닫는 함수.
+     settled()는 겹을 줄인 뒤 주소(#…)를 지금 화면에 맞출 때만 쓴다.
+     포트폴리오 같은 다른 화면 안에 끼워 열렸을 때는 바깥 쪽 뒤로 가기에 맡긴다. */
+  function backNav(depth, closeTop, settled){
+    if(window.top!==window) return function(){};
+    function lv(s){ return (s&&s.bn)|0; }
+    var n=lv(history.state), wait=0;
+    function sync(){
+      if(wait) return;
+      var d=depth();
+      if(d>n){ while(n<d) history.pushState({bn:++n},''); }
+      else if(d<n){
+        var k=n-d; n=d;
+        wait=setTimeout(function(){ wait=0; sync(); },700);
+        history.go(-k);
+      }
+    }
+    window.addEventListener('popstate',function(e){
+      n=lv(e.state);
+      if(wait){ clearTimeout(wait); wait=0; if(settled) settled(); sync(); return; }
+      var g=0;
+      while(depth()>n && g++<8) closeTop();
+      sync();
+    });
+    function later(){ setTimeout(sync,0); setTimeout(sync,90); }
+    ['click','keyup','change','submit'].forEach(function(t){ document.addEventListener(t,later,true); });
+    later();
+    return sync;
+  }
+  var LAYERS = ['installOverlay', 'backupOverlay', 'moreOverlay'];
+  function noteOpen() {
+    var g = $('.notes-grid');
+    return currentModule === 'notes' && window.innerWidth < 1000 && !!g && g.getAttribute('data-note-view') === 'editor';
+  }
+  function shown(id) { var el = $('#' + id); return !!el && !el.hidden; }
+  function bindBack() {
+    backNav(function () {
+      var n = currentModule === 'notes' ? 0 : 1;
+      if (noteOpen()) n++;
+      if (shown('noteReadOverlay')) n++;
+      if (shown('dndOverlay')) n++;
+      if (palette.open) n++;
+      LAYERS.forEach(function (id) { if (shown(id)) n++; });
+      if (MS.modalState && MS.modalState.open) n++;
+      return n;
+    }, function () {
+      if (MS.modalState && MS.modalState.open) { MS.closeModal(); return; }
+      if (palette.open) { closePalette(); return; }
+      for (var i = 0; i < LAYERS.length; i++) if (shown(LAYERS[i])) { closeOverlay(LAYERS[i]); return; }
+      if (shown('dndOverlay')) { $('#dndExit').click(); return; }
+      if (shown('noteReadOverlay')) { $('#readClose').click(); return; }
+      if (noteOpen()) { $('#ntBack').click(); return; }
+      go('notes');
+    }, function () {
+      try { history.replaceState(history.state, '', '#' + currentModule); } catch (e) {}
+    });
+  }
+
   /* ---------- boot ---------- */
   function boot() {
     MS.applyTheme(MS.effectiveTheme(), false);
@@ -345,6 +405,7 @@
     backupStats();
     var hash = (location.hash || '').replace('#', '');
     go(MS.modules[hash] ? hash : 'notes', { noHash: true });
+    bindBack();
     registerSW();
     window.addEventListener('hashchange', function () {
       var h = (location.hash || '').replace('#', '');

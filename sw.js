@@ -1,7 +1,7 @@
 /* Meridian Suite v2 service worker — shell precache, network-first navigation.
    새 버전은 skipWaiting + clients.claim으로 바로 활성화되고, 페이지는 controllerchange에서 리로드합니다. */
-const VERSION = 'meridian-v2.0.0';
-const BUILD = '2026-12-21T18:40+09:00';
+const VERSION = 'meridian-v2.1.0';
+const BUILD = '2026-12-25T17:00+09:00';
 const SHELL = [
   './',
   './index.html',

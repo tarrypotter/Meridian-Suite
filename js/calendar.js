@@ -117,7 +117,10 @@
       });
       html += '</div></div>';
     }
-    $('#calWeek').innerHTML = html;
+    var wk = $('#calWeek');
+    wk.innerHTML = html;
+    var on = wk.querySelector('.sel') || wk.querySelector('.today');
+    if (on && wk.scrollWidth > wk.clientWidth) wk.scrollLeft = on.offsetLeft - wk.offsetLeft - (wk.clientWidth - on.offsetWidth) / 2;
   }
 
   function renderAgenda() {
