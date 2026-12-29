@@ -4,7 +4,7 @@ FIX.note = n => ({ id: n.id || uid('n'), title: String(n.title || ''), body: Str
 FIX.notes = o => { o.notes = arr(o.notes).filter(n => n && typeof n === 'object').map(FIX.note); o.folders = arr(o.folders).length ? o.folders.map(String) : FOLD0.slice(); if (!o.folders.includes('미분류')) o.folders.unshift('미분류'); o.trash = arr(o.trash).filter(n => n && n.del > Date.now() - 30 * DAY); o.activeId = o.activeId || null; o.mode = ['edit', 'split', 'read'].includes(o.mode) ? o.mode : 'edit'; o.sort = o.sort || 'edit'; return o; };
 const NQ = { f: 'all', q: '', bm: false, cut: false };
 const note = id => db.notes.notes.find(n => n.id === id), act = () => note(db.notes.activeId);
-const plain = b => String(b || '').replace(/```[\s\S]*?```/g, ' ').replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, '').replace(/[#>*_`~|\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+const plain = b => String(b || '').replace(/```[\s\S]*?```/g, ' ').replace(/^\s*[-*+]\s+(?!\[)/gm, '').replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, '').replace(/[#>*_`~|\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
 const firstLine = n => plain(n.body.split('\n').find(l => l.trim()) || '').slice(0, 60), nTitle = n => n.title.trim() || firstLine(n) || '제목 없는 노트';
 function newNote(o) { const n = FIX.note(Object.assign({ id: uid('n'), folder: '미분류' }, o)); db.notes.notes.unshift(n); save('notes'); return n; }
 function noteList() {
@@ -63,7 +63,7 @@ const TB = [['h', '제목', '<b>H</b>'], ['b', '굵게', '<b>B</b>'], ['m', '형
 function editor(n) {
   const m = db.notes.mode, back = n.title.trim() ? db.notes.notes.filter(x => x !== n && x.body.includes('[[' + n.title.trim() + ']]')) : [];
   return (phoneNotes() ? '' : '<div class="edt"><span class="sv" id="nS"></span><span class="sp"></span>' + edTools(n) + '</div>') + '<input id="nT" class="nt" data-in="nT" maxlength="120" placeholder="제목" value="' + esc(n.title) + '" aria-label="제목"><div class="nm"><button data-a="nfolder">' + ic('folder') + esc(n.folder) + '</button><button data-a="ntags">' + (n.tags.length ? n.tags.map(t => '#' + esc(t)).join(' ') : '# 태그') + '</button><button data-a="nbm" aria-pressed="' + NQ.bm + '">' + ic('clock') + '시간 표시' + (n.bookmarks.length ? ' ' + n.bookmarks.length : '') + '</button></div>' +
-    '<div class="etb">' + seg('nmode', [['edit', '쓰기'], ['split', '나란히'], ['read', '보기']], m, 'sm') + '<div class="tb" data-keepx="tb">' + TB.map(([v, l, h]) => '<button type="button" data-a="nfmt" data-v="' + v + '" title="' + l + '" aria-label="' + l + '">' + h + '</button>').join('') + '</div></div>' + (NQ.bm ? '<div id="bmP">' + bmHtml(n) + '</div>' : '') +
+    '<div class="etb' + (m === 'read' ? ' rd' : '') + '">' + seg('nmode', [['edit', '쓰기'], ['split', '나란히'], ['read', '보기']], m, 'sm') + '<div class="tb" data-keepx="tb">' + TB.map(([v, l, h]) => '<button type="button" data-a="nfmt" data-v="' + v + '" title="' + l + '" aria-label="' + l + '">' + h + '</button>').join('') + '</div></div>' + (NQ.bm ? '<div id="bmP">' + bmHtml(n) + '</div>' : '') +
     '<div class="ews m-' + m + '"><textarea id="nB" data-in="nB" spellcheck="false" placeholder="적어 보세요.  / 를 치면 넣을 것이 나와요" aria-label="내용">' + esc(n.body) + '</textarea><div id="nP" class="md">' + (mdOut(n.body) || '<p class="nil">내용이 없어요</p>') + '</div></div><div id="slash" hidden></div>' +
     (back.length ? '<div class="backl"><h3>이 노트를 가리키는 노트</h3>' + back.map(x => '<button data-a="nopen" data-v="' + x.id + '">' + ic('link') + esc(nTitle(x)) + '</button>').join('') + '</div>' : '') + '<p class="cnt" id="nC">' + cntText(n) + '</p>';
 }
