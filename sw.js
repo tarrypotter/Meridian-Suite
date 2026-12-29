@@ -1,26 +1,11 @@
-/* Meridian Suite v2 service worker — shell precache, network-first navigation.
+/* Meridian Suite v3 서비스 워커: 껍데기 미리 저장, 화면 이동은 네트워크 먼저.
    새 버전은 skipWaiting + clients.claim으로 바로 활성화되고, 페이지는 controllerchange에서 리로드합니다. */
-const VERSION = 'meridian-v2.1.0';
-const BUILD = '2026-12-25T17:00+09:00';
+const VERSION = 'meridian-v3.0.0';
+const V = '?v=3.0.0';
 const SHELL = [
-  './',
-  './index.html',
-  './styles.css',
-  './manifest.json',
-  './js/core.js',
-  './js/notes.js',
-  './js/focus.js',
-  './js/calendar.js',
-  './js/ledger.js',
-  './js/typing.js',
-  './js/payroll.js',
-  './js/mood.js',
-  './js/app.js',
-  './icon-192.png',
-  './icon-512.png',
-  './icon-maskable-512.png',
-  './apple-touch-icon.png',
-  './favicon-32.png',
+  './', './index.html', './manifest.json', './css/app.css' + V,
+  ...['core', 'quick', 'notes', 'focus', 'calendar', 'ledger', 'typing', 'payroll', 'mood', 'home', 'look', 'main'].map((n) => './js/' + n + '.js' + V),
+  './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './favicon-32.png',
 ];
 const CACHEABLE = /\.(?:css|js|json|png|svg|webp|woff2)$/;
 

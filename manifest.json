@@ -1,18 +1,25 @@
 {
-  "name": "Meridian Suite — 7가지 일상 도구",
+  "name": "Meridian Suite",
   "short_name": "Meridian",
-  "description": "노트, 포커스 스프린트, 캘린더, 가계부, 타이핑 연습, 급여계산기, 감정관리 노트를 한 화면에 모은 설치형 작업실.",
+  "description": "노트, 할 일과 집중, 캘린더, 가계부, 타자 연습, 급여 계산, 감정 기록을 하루 한 화면에서.",
   "lang": "ko",
   "dir": "ltr",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "any",
-  "background_color": "#0E0F11",
-  "theme_color": "#F3F1EC",
-  "categories": ["productivity", "utilities", "lifestyle"],
+  "background_color": "#F2F3F5",
+  "theme_color": "#F2F3F5",
+  "categories": [
+    "productivity",
+    "utilities",
+    "lifestyle"
+  ],
   "icons": [
     {
       "src": "./icon-192.png",
@@ -35,46 +42,74 @@
   ],
   "shortcuts": [
     {
-      "name": "노트",
-      "short_name": "노트",
-      "description": "폴더·태그·마크다운과 타임스탬프 북마크 메모장",
-      "url": "./#notes"
+      "name": "한 줄로 적기",
+      "url": "./?add",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
-      "name": "포커스 스프린트",
-      "short_name": "포커스",
-      "description": "작업별 집중 타이머와 통계",
-      "url": "./#focus"
+      "name": "노트",
+      "url": "./#notes",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "집중",
+      "url": "./#focus",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "캘린더",
-      "short_name": "캘린더",
-      "description": "월간·주간·아젠다 일정과 D-Day",
-      "url": "./#calendar"
+      "url": "./#calendar",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "가계부",
-      "short_name": "가계부",
-      "description": "수입·지출·예산·고정지출 관리",
-      "url": "./#ledger"
-    },
-    {
-      "name": "타이핑 연습",
-      "short_name": "타이핑",
-      "description": "한글·영문·코드 타자 연습",
-      "url": "./#typing"
-    },
-    {
-      "name": "급여계산기",
-      "short_name": "급여",
-      "description": "주휴수당·야간·4대보험 실수령액 계산",
-      "url": "./#payroll"
-    },
-    {
-      "name": "감정노트",
-      "short_name": "감정",
-      "description": "시간대별 감정 기록과 회복 루틴",
-      "url": "./#mood"
+      "url": "./#ledger",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
-  ]
+  ],
+  "launch_handler": {
+    "client_mode": [
+      "navigate-existing",
+      "auto"
+    ]
+  },
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }

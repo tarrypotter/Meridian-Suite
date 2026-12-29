@@ -1,547 +1,93 @@
-/* Meridian Suite v2 — 05 Typing Practice (PC & Mobile, 한글 자음·모음 가상 키보드 포함) */
-(function () {
-  'use strict';
-  var MS = window.MS;
-  var $ = MS.$, $$ = MS.$$, esc = MS.esc;
+/* 타자 연습 */
+const TX = {
+  ko: ['천천히 해도 괜찮아, 멈추지 않는 것이 중요해.', '오늘의 작은 기록이 내일의 나를 만든다.', '집중하는 시간은 짧아도 깊이가 다르다.', '말은 씨앗이고 습관은 나무가 된다.', '새벽 공기는 하루의 소음을 조용히 씻어 낸다.', '잘 쉬는 것도 일을 잘하는 방법 중 하나다.', '꾸준함은 재능을 이기는 가장 단순한 힘이다.', '해야 할 일을 적으면 머리가 가벼워진다.', '어제의 나보다 한 걸음만 앞서면 충분하다.', '한 번에 하나씩, 지금 이 순간에 집중하자.', '가는 말이 고와야 오는 말이 곱다.', '천 리 길도 한 걸음부터 시작된다.', '돌다리도 두들겨 보고 건너라.', '빈 수레가 요란하다는 말은 틀린 적이 없다.', '지하철 창밖으로 한강이 반짝이며 지나갔다.', '편의점 불빛 아래서 삼각김밥을 데워 먹었다.', '비가 그치자 골목마다 젖은 흙냄새가 올라왔다.', '알람을 세 번이나 껐지만 결국 제시간에 도착했다.', '커피가 식는 동안 메일 두 통에 답장을 보냈다.', '할머니는 늘 밥은 먹었냐는 말로 전화를 시작하셨다.', '겨울 햇볕은 짧아서 빨래를 일찍 널어야 한다.', '읽던 책을 덮고 창문을 여니 첫눈이 내리고 있었다.', '버스를 놓친 덕분에 오랜 친구를 우연히 만났다.', '설명서를 읽지 않고 조립하면 꼭 나사가 하나 남는다.', '고양이는 상자를 사 주면 상자 옆에서 잔다.', '맑은 날보다 흐린 날에 산책이 더 잘 된다.', '회의는 짧게, 점심은 길게, 퇴근은 정시에.', '쌓인 설거지를 끝내고 나니 마음까지 개운해졌다.', '처음 만든 김치찌개는 짰지만 모두 웃으며 먹었다.', '낯선 길에서는 지도보다 물어보는 편이 빠르다.'],
+  en: ['Small steps every day add up to big changes.', 'Focus on the process, and the results will follow.', 'Write it down before it slips away.', 'A calm mind makes better decisions.', 'Done is better than perfect.', 'Rest is part of the work, not a reward for it.', 'Slow down and type with intention.', 'Good habits are built one ordinary day at a time.', 'Read it once, then write it from memory.', 'The quick brown fox jumps over the lazy dog.', 'Pack my box with five dozen liquor jugs.', 'We walked home in the rain and laughed the whole way.', 'She left the window open so the cat could come back.', 'The train was late, but nobody seemed to mind.', 'Measure twice, cut once, and sweep the floor after.', 'He fixed the old radio with a spoon and some patience.', 'Every city sounds different at five in the morning.', 'Ask a better question and you will get a better answer.', 'The coffee was cold, the code was not, and it compiled.', 'Leave the place a little cleaner than you found it.'],
+  js: ['const sum = (arr) => arr.reduce((a, b) => a + b, 0);', 'function debounce(fn, ms) {\n  let t;\n  return (...args) => {\n    clearTimeout(t);\n    t = setTimeout(() => fn(...args), ms);\n  };\n}', 'document.querySelectorAll(".item").forEach((el) => {\n  el.classList.add("ready");\n});', 'const res = await fetch("/api/users");\nif (!res.ok) throw new Error(res.status);\nconst users = await res.json();', 'const [count, setCount] = useState(0);\nuseEffect(() => {\n  document.title = `${count}`;\n}, [count]);', 'const byId = new Map(items.map((x) => [x.id, x]));'],
+  java: ['public record User(Long id, String name) {}', '@GetMapping("/users/{id}")\npublic User find(@PathVariable Long id) {\n    return service.find(id);\n}', 'List<String> names = users.stream()\n    .filter(User::isActive)\n    .map(User::getName)\n    .toList();', '@Transactional\npublic void order(OrderRequest req) {\n    Item item = items.findById(req.itemId()).orElseThrow();\n    item.decrease(req.count());\n}', 'for (int i = 0; i < arr.length; i++) {\n    if (arr[i] > max) max = arr[i];\n}'],
+  py: ['def average(nums):\n    return sum(nums) / len(nums)', 'with open("notes.txt", "w") as f:\n    f.write("hello")', 'squares = [x * x for x in range(10)]', 'if __name__ == "__main__":\n    print("ready")', 'counts = {}\nfor w in words:\n    counts[w] = counts.get(w, 0) + 1'],
+  html: ['<button type="button" class="btn">저장</button>', '<meta name="viewport" content="width=device-width, initial-scale=1">', '<ul class="list">\n  <li>첫 번째</li>\n  <li>두 번째</li>\n</ul>', '<label for="name">이름</label>\n<input id="name" type="text">'],
+  sql: ['SELECT name, COUNT(*) FROM orders GROUP BY name;', 'SELECT u.name, SUM(o.price) AS total\nFROM users u\nJOIN orders o ON o.user_id = u.id\nWHERE o.created_at >= \'2026-01-01\'\nGROUP BY u.name\nORDER BY total DESC;', 'CREATE INDEX idx_orders_user ON orders (user_id, created_at);', 'UPDATE items SET stock = stock - 1 WHERE id = 3 AND stock > 0;']
+};
+const WO = { ko: '사과 하늘 바다 노트 시간 마음 오늘 내일 별빛 커피 새벽 습관 기록 집중 휴식 산책 노래 편지 창문 가방 의자 시계 버스 기차 구름 바람 햇살 친구 약속 여행 학교 도서관 냉장고 세탁기 지하철 편의점 떡볶이 김치찌개 된장국 빨래 설거지 이불 베개 운동화 우산 안경 휴대폰 컴퓨터 자전거 신호등 횡단보도 놀이터 강아지 고양이 토끼 거북이 참새 까치 나뭇잎 꽃잎 돌멩이 모래 파도 등대 섬 배꼽 손톱 눈썹 무릎 어깨 웃음 눈물 걱정 기쁨 설렘 괜찮다 뛰다 읽다 쓰다 앉다 밟다 넓다 얇다 끓다 꿰매다 볶다 찢다 쌓다 깎다'.split(' '), en: 'apple river quiet focus habit night coffee window letter planet simple steady candle garden pencil mirror summer winter silver morning evening pocket signal number answer bridge forest island market story people through because before between another country thought together without question important different example friend always really should enough almost change follow around small world still learn never place point'.split(' ') };
+const LONG = [
+  ['ko', '진달래꽃 · 김소월', '나 보기가 역겨워\n가실 때에는\n말없이 고이 보내 드리우리다\n영변에 약산\n진달래꽃\n아름 따다 가실 길에 뿌리우리다\n가시는 걸음걸음\n놓인 그 꽃을\n사뿐히 즈려밟고 가시옵소서\n나 보기가 역겨워\n가실 때에는\n죽어도 아니 눈물 흘리우리다'], ['ko', '엄마야 누나야 · 김소월', '엄마야 누나야 강변 살자\n뜰에는 반짝이는 금모래 빛\n뒷문 밖에는 갈잎의 노래\n엄마야 누나야 강변 살자'],
+  ['ko', '애국가', '동해 물과 백두산이 마르고 닳도록\n하느님이 보우하사 우리나라 만세\n무궁화 삼천리 화려강산\n대한 사람 대한으로 길이 보전하세\n남산 위에 저 소나무 철갑을 두른 듯\n바람 서리 불변함은 우리 기상일세\n가을 하늘 공활한데 높고 구름 없이\n밝은 달은 우리 가슴 일편단심일세\n이 기상과 이 맘으로 충성을 다하여\n괴로우나 즐거우나 나라 사랑하세'], ['ko', '시편 23편 · 개역한글', '여호와는 나의 목자시니 내가 부족함이 없으리로다\n그가 나를 푸른 초장에 누이시며\n쉴만한 물 가으로 인도하시는도다\n내 영혼을 소생시키시고 자기 이름을 위하여\n의의 길로 인도하시는도다\n내가 사망의 음침한 골짜기로 다닐찌라도\n해를 두려워하지 않을 것은\n주께서 나와 함께 하심이라\n주의 지팡이와 막대기가 나를 안위하시나이다\n주께서 내 원수의 목전에서 내게 상을 베푸시고\n기름으로 내 머리에 바르셨으니 내 잔이 넘치나이다\n나의 평생에 선하심과 인자하심이 정녕 나를 따르리니\n내가 여호와의 집에 영원히 거하리로다'],
+  ['ko', '대한민국 헌법', '대한민국은 민주공화국이다.\n대한민국의 주권은 국민에게 있고,\n모든 권력은 국민으로부터 나온다.\n모든 국민은 인간으로서의 존엄과 가치를 가지며,\n행복을 추구할 권리를 가진다.\n모든 국민은 법 앞에 평등하다.\n모든 국민은 신체의 자유를 가진다.\n모든 국민은 거주·이전의 자유를 가진다.\n모든 국민은 직업선택의 자유를 가진다.\n모든 국민은 양심의 자유를 가진다.\n모든 국민은 종교의 자유를 가진다.'],
+  ['en', 'The Road Not Taken · Robert Frost', 'Two roads diverged in a yellow wood,\nAnd sorry I could not travel both\nAnd be one traveler, long I stood\nAnd looked down one as far as I could\nTo where it bent in the undergrowth;'], ['en', 'Alice in Wonderland · Lewis Carroll', 'Alice was beginning to get very tired\nof sitting by her sister on the bank,\nand of having nothing to do:\nonce or twice she had peeped into\nthe book her sister was reading,\nbut it had no pictures or conversations in it.']
+];
+const TL = { ko: '한글', en: '영문', code: '코드' }, CL = { js: 'JavaScript', java: 'Java', py: 'Python', html: 'HTML', sql: 'SQL' };
+FIX.typing = o => { const s = o.settings = Object.assign({ lang: 'ko', mode: 'sentence', codeLang: 'js', vk: false }, obj(o.settings)); if (!TL[s.lang]) s.lang = 'ko'; if (!CL[s.codeLang]) s.codeLang = 'js'; if (!TM.some(m => m[0] === s.m)) s.m = s.mode === 'word' ? 'word' : 'sentence'; o.records = arr(o.records).filter(r => r && r.iso); o.miss = obj(o.miss); o.own = arr(o.own).filter(x => x && x.t); return o; };
+const TM = [['key', '자리'], ['word', '낱말'], ['sentence', '문장'], ['long', '긴 글'], ['time', '1분'], ['weak', '약한 글자']];
+/* 한글은 글쇠를 누른 횟수로 센다. 한국식 타수 */
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', JONG = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'], SPL = { ㄳ: 'ㄱㅅ', ㄵ: 'ㄴㅈ', ㄶ: 'ㄴㅎ', ㄺ: 'ㄹㄱ', ㄻ: 'ㄹㅁ', ㄼ: 'ㄹㅂ', ㄽ: 'ㄹㅅ', ㄾ: 'ㄹㅌ', ㄿ: 'ㄹㅍ', ㅀ: 'ㄹㅎ', ㅄ: 'ㅂㅅ', ㅘ: 'ㅗㅏ', ㅙ: 'ㅗㅐ', ㅚ: 'ㅗㅣ', ㅝ: 'ㅜㅓ', ㅞ: 'ㅜㅔ', ㅟ: 'ㅜㅣ', ㅢ: 'ㅡㅣ' }, JOIN = Object.fromEntries(Object.entries(SPL).map(([a, b]) => [b, a]));
+const jamo = c => { const n = c.charCodeAt(0) - 0xAC00; if (n < 0 || n > 11171) return SPL[c] || c; const f = x => SPL[x] || x; return CHO[Math.floor(n / 588)] + f(JUNG[Math.floor(n % 588 / 28)]) + f(JONG[n % 28]); };
+const isKo = c => /[ㄱ-ㅣ가-힣]/.test(c), strokes = s => sum([...s], c => jamo(c).length);
+const syl = (a, b, c) => String.fromCharCode(0xAC00 + (CHO.indexOf(a) * 21 + JUNG.indexOf(b)) * 28 + JONG.indexOf(c || ''));
+const rnd = a => a[Math.floor(Math.random() * a.length)], shuf = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+let ty = { L: [], i: 0, v: '', fin: 0, t0: 0, ok: 0, n: 0, bad: 0, done: null, title: '', left: 60, txt: 0 };
+const TS = () => db.typing.settings;
+const weakL = () => { const ko1 = TS().lang === 'ko'; return Object.entries(db.typing.miss).filter(([c, n]) => n > .9 && (ko1 ? isKo(c) : !isKo(c) && c.trim())).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]); };
+const wrapL = t => t.split('\n').map(l => l.trim()).filter(Boolean).flatMap(l => { const o = []; while (l.length > 42) { let k = l.lastIndexOf(' ', 40); if (k < 12) k = 40; o.push(l.slice(0, k).trim()); l = l.slice(k).trim(); } if (l) o.push(l); return o; });
+function keyLine(kind) { const S = TS(); if (S.lang === 'ko') { const [a, b] = kind === 0 ? ['ㅁㄴㅇㄹㅎ', 'ㅗㅓㅏㅣ'] : kind === 1 ? ['ㅂㅈㄷㄱㅅ', 'ㅛㅕㅑㅐㅔ'] : kind === 2 ? ['ㅋㅌㅊㅍ', 'ㅠㅜㅡ'] : ['ㅁㄴㅇㄹㅎㅂㅈㄷㄱㅅㅋㅌㅊㅍ', 'ㅗㅓㅏㅣㅛㅕㅑㅐㅔㅠㅜㅡ']; return range(8, () => range(1 + Math.floor(Math.random() * 2), () => syl(rnd([...a]), rnd([...b]))).join('')).join(' '); } const p = kind === 0 ? 'asdfghjkl' : kind === 1 ? 'qwertyuiop' : kind === 2 ? 'zxcvbnm' : 'asdfghjklqwertyuiopzxcvbnm'; return range(8, () => range(3 + Math.floor(Math.random() * 2), () => rnd([...p])).join('')).join(' '); }
+function weakLine() { const S = TS(), W = weakL(); if (!W.length) return null; const pool = S.lang === 'code' ? [] : WO[S.lang].concat(TX[S.lang].flatMap(x => x.replace(/[.,]/g, '').split(' '))), hit = [...new Set(pool)].filter(w => w.length > 1 && [...w].some(c => [...jamo(c.toLowerCase())].some(j => W.includes(j)))); if (S.lang === 'code') { const L = Object.keys(CL).flatMap(k => TX[k]).flatMap(x => x.split('\n')).filter(l => [...l].some(c => W.includes(c))); return L.length ? rnd(L).trim() : null; } return shuf(hit).slice(0, 7).join(' ') || null; }
+function moreLines() { const S = TS(), src = S.lang === 'code' ? TX[S.codeLang] : TX[S.lang]; if (S.m === 'key') return range(4, i => keyLine(i % 4)); if (S.m === 'word') return range(4, () => shuf(WO[S.lang]).slice(0, S.lang === 'ko' ? 8 : 7).join(' ')); if (S.m === 'weak') return range(4, weakLine).filter(Boolean); return S.lang === 'code' ? shuf(src).flatMap(x => x.split('\n')) : shuf(src); }
+function tyNew() {
+  const S = TS(); clearInterval(ty.iv); ty = { L: [], i: 0, v: '', fin: 0, t0: 0, ok: 0, n: 0, bad: 0, done: null, title: '', txt: ty.txt || 0, iv: 0, last: null, vk: [], vb: null, ls: 0 };
+  if (S.lang === 'code' && /key|word/.test(S.m)) S.m = 'sentence'; if (S.m === 'long') { const A1 = longs(), x = A1[ty.txt] || A1[0]; ty.txt = A1.indexOf(x); ty.title = x[1]; ty.L = S.lang === 'code' ? x[2].split('\n').filter(l => l.trim()) : wrapL(x[2]); } else { ty.L = moreLines(); if (S.m === 'sentence' && S.lang === 'code') { const blk = shuf(TX[S.codeLang])[0]; ty.L = blk.split('\n').concat(ty.L); } }
+}
+const longs = () => { const S = TS(); return S.lang === 'code' ? TX[S.codeLang].filter(x => x.includes('\n')).map((x, i) => ['code', CL[S.codeLang] + ' ' + (i + 1), x]).concat(db.typing.own.map(o => ['own', o.n, o.t])) : db.typing.own.map(o => ['own', o.n, o.t]).concat(LONG.filter(x => x[0] === S.lang)); };
+const tyT = () => ty.L[ty.i] || '', tySec = () => ty.t0 ? (Date.now() - ty.t0) / 1000 : 0;
+const tyRate = () => { const s = tySec(); return s > 1.2 ? Math.round((ty.ok + curOk()) / s * 60) : 0; }, curOk = () => { const t = tyT(); return sum([...ty.v], (c, i) => 0) + [...ty.v].reduce((n, c, i) => n + (c === t[i] ? jamo(c).length : 0), 0); };
+const tyAcc = () => ty.n ? Math.max(0, Math.round((ty.n - ty.bad) / ty.n * 100)) : 100;
+const recs = (l, m) => db.typing.records.filter(r => r.lang === l && (!m || (r.m || (r.mode === 'word' ? 'word' : 'sentence')) === m)), rv = r => r.kpm || (r.lang === 'ko' ? 0 : r.cpm || 0), best = (l, m) => Math.max(0, ...recs(l, m).filter(r => r.acc >= 80).map(rv));
 
-  var KEY = 'typing';
-  var SENTENCES = {
-    ko: [
-      '천천히 해도 괜찮아, 멈추지 않는 것이 중요해.',
-      '오늘의 작은 기록이 내일의 나를 만든다.',
-      '집중하는 시간은 짧아도 깊이가 다르다.',
-      '말은 씨앗이고 습관은 나무가 된다.',
-      '새벽 공기는 하루의 소음을 조용히 씻어 낸다.',
-      '잘 쉬는 것도 일을 잘하는 방법 중 하나다.',
-      '꾸준함은 재능을 이기는 가장 단순한 힘이다.',
-      '해야 할 일을 적으면 머리가 가벼워진다.',
-      '나를 아끼는 마음이 좋은 습관의 시작이다.',
-      '어제의 나보다 한 걸음만 앞서면 충분하다.',
-      '생각을 글로 남기면 잊힐 걱정이 줄어든다.',
-      '한 번에 하나씩, 지금 이 순간에 집중하자.'
-    ],
-    en: [
-      'Small steps every day add up to big changes.',
-      'Focus on the process, and the results will follow.',
-      'Write it down before it slips away.',
-      'A calm mind makes better decisions.',
-      'Done is better than perfect, but care makes it last.',
-      'Rest is part of the work, not a reward for it.',
-      'The best time to start was yesterday; the next best is now.',
-      'Keep your desk clean and your mind will follow.',
-      'Slow down and type with intention.',
-      'Good habits are built one ordinary day at a time.',
-      'Read it once, then write it from memory.',
-      'Progress feels quiet, but it never lies.'
-    ],
-    code: {
-      js: [
-        'const sum = (arr) => arr.reduce((a, b) => a + b, 0);',
-        'function debounce(fn, ms) {\n  let t;\n  return (...args) => {\n    clearTimeout(t);\n    t = setTimeout(() => fn(...args), ms);\n  };\n}',
-        'document.querySelectorAll(".item").forEach((el) => {\n  el.classList.add("ready");\n});',
-        'const [a, b] = [b, a];'
-      ],
-      py: [
-        'def average(nums):\n    return sum(nums) / len(nums)',
-        'with open("notes.txt", "w") as f:\n    f.write("hello")',
-        'squares = [x * x for x in range(10)]',
-        'if __name__ == "__main__":\n    print("ready")'
-      ],
-      html: [
-        '<button type="button" class="btn">저장</button>',
-        '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        '<ul class="list">\n  <li>첫 번째</li>\n  <li>두 번째</li>\n</ul>',
-        '<label for="name">이름</label>\n<input id="name" type="text">'
-      ]
-    }
-  };
-  var WORDS = {
-    ko: ['사과', '하늘', '바다', '노트', '시간', '마음', '오늘', '내일', '별빛', '커피', '새벽', '습관', '기록', '집중', '휴식', '산책', '노래', '편지', '창문', '가방', '의자', '시계', '버스', '기차', '구름', '바람', '햇살', '친구', '약속', '여행'],
-    en: ['apple', 'river', 'quiet', 'focus', 'habit', 'night', 'coffee', 'window', 'letter', 'planet', 'simple', 'steady', 'candle', 'garden', 'pencil', 'mirror', 'summer', 'winter', 'silver', 'morning', 'evening', 'pocket', 'signal', 'number', 'answer', 'bridge', 'forest', 'island', 'market', 'story']
-  };
-  var LANG_LABEL = { ko: '한글', en: '영문', code: '코드' };
-
-  var settings = { lang: 'ko', mode: 'sentence', codeLang: 'js', vk: false };
-  var records = [];
-  var rt = {
-    target: '', idx: 0, typed: '', matched: 0, totalTyped: 0, errorKeys: 0,
-    startedAt: 0, elapsedMs: 0, finished: false, timerId: null, composing: false, vkShift: false
-  };
-  var vk = { base: null, cur: [] };
-
-  /* ---------- storage ---------- */
-  function load() {
-    var d = MS.store.get(KEY, null);
-    if (d && typeof d === 'object') {
-      if (d.settings) {
-        settings.lang = ['ko', 'en', 'code'].indexOf(d.settings.lang) !== -1 ? d.settings.lang : 'ko';
-        settings.mode = d.settings.mode === 'word' ? 'word' : 'sentence';
-        settings.codeLang = ['js', 'py', 'html'].indexOf(d.settings.codeLang) !== -1 ? d.settings.codeLang : 'js';
-        settings.vk = !!d.settings.vk;
-      }
-      records = Array.isArray(d.records) ? d.records.filter(function (r) { return r && r.iso; }) : [];
-    }
-    if (settings.lang === 'code') settings.mode = 'sentence';
-  }
-  function save() { MS.store.set(KEY, { settings: settings, records: records }); }
-
-  /* ---------- target list ---------- */
-  function wordList(lang, seed) {
-    var pool = WORDS[lang] || WORDS.ko;
-    var out = [], s = seed * 7919 + 104729;
-    for (var g = 0; g < 6; g++) {
-      var ws = [];
-      for (var i = 0; i < 12; i++) {
-        s = (s * 9301 + 49297) % 233280;
-        ws.push(pool[Math.floor((s / 233280) * pool.length)]);
-      }
-      out.push(ws.join(' '));
-    }
-    return out;
-  }
-  function currentList() {
-    if (settings.lang === 'code') return SENTENCES.code[settings.codeLang] || SENTENCES.code.js;
-    if (settings.mode === 'word') return wordList(settings.lang, 1);
-    return SENTENCES[settings.lang] || SENTENCES.ko;
-  }
-  function promptLabel() {
-    if (settings.lang === 'code') {
-      var cl = settings.codeLang === 'js' ? 'JavaScript' : settings.codeLang === 'py' ? 'Python' : 'HTML';
-      return cl + ' 코드';
-    }
-    return LANG_LABEL[settings.lang] + ' ' + (settings.mode === 'word' ? '단어' : '문장');
-  }
-
-  /* ---------- stats ---------- */
-  function elapsedNow() {
-    if (!rt.startedAt) return 0;
-    return rt.finished ? rt.elapsedMs : Date.now() - rt.startedAt;
-  }
-  function stats() {
-    var elapsed = elapsedNow();
-    var correct = Math.max(0, rt.totalTyped - rt.errorKeys);
-    var cpm = elapsed >= 800 ? Math.round(correct / (elapsed / 60000)) : 0;
-    var wpm = Math.round(cpm / 5);
-    var acc = rt.totalTyped ? Math.round((correct / rt.totalTyped) * 100) : 100;
-    var prog = rt.target.length ? Math.round((rt.matched / rt.target.length) * 100) : 0;
-    return { elapsed: elapsed, correct: correct, cpm: cpm, wpm: wpm, acc: acc, err: rt.errorKeys, prog: prog };
-  }
-  function renderStats() {
-    var s = stats();
-    $('#tpCpm').textContent = s.cpm;
-    $('#tpWpm').textContent = s.wpm;
-    $('#tpAcc').textContent = s.acc + '%';
-    $('#tpErr').textContent = s.err;
-    $('#tpProg').textContent = Math.min(100, s.prog) + '%';
-    $('#tpTimer').textContent = (s.elapsed / 1000).toFixed(1) + '초';
-  }
-  function startClock() {
-    if (rt.startedAt || rt.finished) return;
-    rt.startedAt = Date.now();
-    clearInterval(rt.timerId);
-    rt.timerId = setInterval(function () { if (!rt.finished) renderStats(); }, 100);
-  }
-  function stopClock() { clearInterval(rt.timerId); rt.timerId = null; }
-
-  /* ---------- prompt render ---------- */
-  function renderPrompt() {
-    var t = rt.target, ty = rt.typed;
-    var html = '';
-    for (var i = 0; i < t.length; i++) {
-      var cls = 'pending';
-      if (i < ty.length) cls = ty[i] === t[i] ? 'ok' : 'bad';
-      if (i === ty.length && !rt.finished) cls += ' cur';
-      html += '<span class="ch ' + cls + '">' + esc(t[i]) + '</span>';
-    }
-    for (var j = t.length; j < ty.length; j++) html += '<span class="ch bad">' + esc(ty[j]) + '</span>';
-    $('#tpTarget').innerHTML = html;
-  }
-
-  /* ---------- input handling ---------- */
-  function handleValue(newVal) {
-    if (rt.finished) return;
-    var prev = rt.typed;
-    if (newVal.length > prev.length) {
-      for (var i = prev.length; i < newVal.length; i++) {
-        rt.totalTyped++;
-        if (newVal[i] !== rt.target[i]) rt.errorKeys++;
-      }
-      if (!rt.startedAt) startClock();
-    }
-    rt.typed = newVal;
-    var m = 0;
-    while (m < newVal.length && m < rt.target.length && newVal[m] === rt.target[m]) m++;
-    rt.matched = m;
-    renderPrompt();
-    renderStats();
-    renderVkNext();
-    if (newVal === rt.target && rt.target.length) finishRound();
-  }
-  function finishRound() {
-    rt.finished = true;
-    rt.elapsedMs = rt.startedAt ? Date.now() - rt.startedAt : 0;
-    stopClock();
-    var s = stats();
-    records.unshift({
-      id: MS.uid('r'), iso: new Date().toISOString(), lang: settings.lang, mode: settings.mode,
-      codeLang: settings.codeLang, cpm: s.cpm, wpm: s.wpm, acc: s.acc, chars: rt.target.length,
-      seconds: Math.round(s.elapsed / 100) / 10
-    });
-    if (records.length > 60) records = records.slice(0, 60);
-    save();
-    renderStats(); renderBests(); renderRecords();
-    var res = $('#tpResult');
-    var label = settings.lang === 'code' ? '다음 코드' : settings.mode === 'word' ? '다음 단어' : '다음 문장';
-    res.innerHTML = '<div>완료! <b>' + s.cpm + ' CPM</b> · WPM ' + s.wpm + ' · 정확도 ' + s.acc + '% · ' + (s.elapsed / 1000).toFixed(1) + '초</div>' +
-      '<div class="tp-result-next"><button type="button" class="btn sm primary" id="tpResultNext">' + label + '</button>' +
-      '<button type="button" class="btn sm ghost" id="tpResultAgain">' + MS.icon('reset') + '다시 시작</button></div>';
-    res.hidden = false;
-    renderPrompt();
-    MS.toast('완료! ' + s.cpm + ' CPM · 정확도 ' + s.acc + '%');
-  }
-
-  function resetRound(opts) {
-    stopClock();
-    rt.typed = ''; rt.matched = 0; rt.totalTyped = 0; rt.errorKeys = 0;
-    rt.startedAt = 0; rt.elapsedMs = 0; rt.finished = false; rt.composing = false;
-    vk.base = null; vk.cur = [];
-    var inp = $('#tpInput');
-    inp.value = '';
-    $('#tpResult').hidden = true;
-    renderPrompt(); renderStats(); renderVkNext();
-    if (opts && opts.focus) focusInput();
-  }
-  function loadTarget(focus) {
-    var list = currentList();
-    if (rt.idx >= list.length) rt.idx = 0;
-    if (rt.idx < 0) rt.idx = list.length - 1;
-    rt.target = list[rt.idx];
-    var isCode = settings.lang === 'code';
-    $('#tpTarget').classList.toggle('mono-target', isCode);
-    $('#tpInput').classList.toggle('mono-target', isCode);
-    $('#tpPromptLabel').textContent = promptLabel();
-    $('#tpIdx').textContent = (rt.idx + 1) + ' / ' + list.length;
-    resetRound({ focus: !!focus });
-  }
-  function focusInput() {
-    if (window.innerWidth < 1000) return;
-    try { $('#tpInput').focus(); } catch (e) {}
-  }
-  function moveTarget(dir) {
-    var list = currentList();
-    rt.idx = (rt.idx + dir + list.length) % list.length;
-    loadTarget(true);
-    MS.toast('문장 ' + (rt.idx + 1) + ' / ' + list.length);
-  }
-
-  /* ---------- records ---------- */
-  function renderBests() {
-    var best = {};
-    records.forEach(function (r) {
-      if (!best[r.lang] || r.cpm > best[r.lang].cpm) best[r.lang] = r;
-    });
-    $('#tpBests').innerHTML = ['ko', 'en', 'code'].map(function (l) {
-      var b = best[l];
-      return '<div class="tp-best"><span>' + LANG_LABEL[l] + ' 최고</span>' +
-        (b ? '<b>' + b.cpm + ' <small>CPM</small></b><small>정확도 ' + b.acc + '% · WPM ' + b.wpm + '</small>' : '<b>—</b><small>아직 기록이 없어요</small>') +
-        '</div>';
-    }).join('');
-  }
-  function renderRecords() {
-    var host = $('#tpRecords');
-    if (!records.length) {
-      host.innerHTML = '<div class="empty" style="padding:18px 8px">' + MS.icon('typing') + '<span>첫 문장을 완주하면 기록이 여기에 쌓여요.</span></div>';
-      return;
-    }
-    host.innerHTML = records.slice(0, 8).map(function (r) {
-      var d = new Date(r.iso);
-      var ml = r.lang === 'code' ? (r.codeLang || 'js').toUpperCase() + ' 코드' : LANG_LABEL[r.lang] + ' ' + (r.mode === 'word' ? '단어' : '문장');
-      return '<div class="tp-rec"><div class="tp-rec-mode"><b>' + esc(ml) + '</b><time>' + (d.getMonth() + 1) + '.' + d.getDate() + ' ' + MS.pad2(d.getHours()) + ':' + MS.pad2(d.getMinutes()) + '</time></div>' +
-        '<em class="hl">' + r.cpm + ' CPM</em><em>' + r.acc + '%</em><em>' + r.wpm + ' WPM</em></div>';
-    }).join('');
-  }
-
-  /* ---------- hangul virtual keyboard composer ---------- */
-  var CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
-  var JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
-  var JONG = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
-  var C_JONG = { 'ㄱㅅ': 'ㄳ', 'ㄴㅈ': 'ㄵ', 'ㄴㅎ': 'ㄶ', 'ㄹㄱ': 'ㄺ', 'ㄹㅁ': 'ㄻ', 'ㄹㅂ': 'ㄼ', 'ㄹㅅ': 'ㄽ', 'ㄹㅌ': 'ㄾ', 'ㄹㅍ': 'ㄿ', 'ㄹㅎ': 'ㅀ', 'ㅂㅅ': 'ㅄ' };
-  var C_JONG_REV = { 'ㄳ': ['ㄱ', 'ㅅ'], 'ㄵ': ['ㄴ', 'ㅈ'], 'ㄶ': ['ㄴ', 'ㅎ'], 'ㄺ': ['ㄹ', 'ㄱ'], 'ㄻ': ['ㄹ', 'ㅁ'], 'ㄼ': ['ㄹ', 'ㅂ'], 'ㄽ': ['ㄹ', 'ㅅ'], 'ㄾ': ['ㄹ', 'ㅌ'], 'ㄿ': ['ㄹ', 'ㅍ'], 'ㅀ': ['ㄹ', 'ㅎ'], 'ㅄ': ['ㅂ', 'ㅅ'] };
-  var C_VOWEL = { 'ㅗㅏ': 'ㅘ', 'ㅗㅐ': 'ㅙ', 'ㅗㅣ': 'ㅚ', 'ㅜㅓ': 'ㅝ', 'ㅜㅔ': 'ㅞ', 'ㅜㅣ': 'ㅟ', 'ㅡㅣ': 'ㅢ' };
-  var SHIFT_KO = { 'ㅂ': 'ㅃ', 'ㅈ': 'ㅉ', 'ㄷ': 'ㄸ', 'ㄱ': 'ㄲ', 'ㅅ': 'ㅆ', 'ㅐ': 'ㅒ', 'ㅔ': 'ㅖ' };
-  function isVowel(j) { return j.length === 1 && JUNG.indexOf(j) !== -1; }
-  function isConsonant(j) { return j.length === 1 && CHO.indexOf(j) !== -1; }
-  function composeSyl(cur) {
-    if (!cur.length) return '';
-    if (cur.length === 1) return cur[0];
-    if (!(isVowel(cur[1]) && isConsonant(cur[0]))) return cur.join('');
-    var ci = CHO.indexOf(cur[0]), ji = JUNG.indexOf(cur[1]);
-    var ki = cur.length === 3 ? JONG.indexOf(cur[2]) : 0;
-    if (ci === -1 || ji === -1 || ki === -1) return cur.join('');
-    return String.fromCharCode(0xAC00 + (ci * 21 + ji) * 28 + ki);
-  }
-  function hangulFeed(cur, j) {
-    if (!cur.length) return { cur: [j], out: '' };
-    if (cur.length === 1) {
-      if (isConsonant(cur[0])) {
-        if (isVowel(j)) return { cur: [cur[0], j], out: '' };
-        return { cur: [j], out: cur[0] };
-      }
-      if (isVowel(j)) {
-        var cv = C_VOWEL[cur[0] + j];
-        if (cv) return { cur: [cv], out: '' };
-        return { cur: [j], out: cur[0] };
-      }
-      return { cur: [j], out: cur[0] };
-    }
-    if (cur.length === 2) {
-      if (isVowel(j)) {
-        var cv2 = C_VOWEL[cur[1] + j];
-        if (cv2) return { cur: [cur[0], cv2], out: '' };
-        return { cur: [j], out: composeSyl(cur) };
-      }
-      if (JONG.indexOf(j) !== -1) return { cur: [cur[0], cur[1], j], out: '' };
-      return { cur: [j], out: composeSyl(cur) };
-    }
-    // length 3: cho + jung + jong
-    if (isVowel(j)) {
-      var jong = cur[2];
-      var parts = C_JONG_REV[jong];
-      if (parts) return { cur: [parts[1], j], out: composeSyl([cur[0], cur[1], parts[0]]) };
-      return { cur: [jong, j], out: composeSyl([cur[0], cur[1], '']) };
-    }
-    var combo = C_JONG[cur[2] + j];
-    if (combo) return { cur: [cur[0], cur[1], combo], out: '' };
-    return { cur: [j], out: composeSyl(cur) };
-  }
-  function hangulBackspace(cur) {
-    if (!cur.length) return { cur: [], del: true };
-    if (cur.length === 3) {
-      var j = cur[2];
-      var parts = C_JONG_REV[j];
-      if (parts) return { cur: [cur[0], cur[1], parts[0]], del: false };
-      return { cur: [cur[0], cur[1]], del: false };
-    }
-    if (cur.length === 2) {
-      var v = cur[1];
-      if (v.length === 1 && JUNG.indexOf(v) !== -1) {
-        for (var k in C_VOWEL) { if (C_VOWEL[k] === v) return { cur: [cur[0], k[0]], del: false }; }
-      }
-      return { cur: [cur[0]], del: false };
-    }
-    return { cur: [], del: false };
-  }
-
-  /* ---------- virtual keyboard ---------- */
-  function vkKeyHtml(key, cls) {
-    return '<button type="button" class="tp-vk-key' + (cls ? ' ' + cls : '') + '" data-key="' + MS.escAttr(key) + '">' + esc(key) + '</button>';
-  }
-  function vkFnHtml(fn, label, cls) {
-    return '<button type="button" class="tp-vk-key ' + (cls || 'mod') + '" data-fn="' + fn + '">' + label + '</button>';
-  }
-  function renderVK() {
-    var host = $('#tpVk');
-    host.hidden = !settings.vk;
-    $('#tpVkToggle').setAttribute('aria-pressed', settings.vk ? 'true' : 'false');
-    if (!settings.vk) return;
-    var html = '';
-    var isCode = settings.lang === 'code';
-    if (settings.lang === 'ko') {
-      var map = function (k) { return rt.vkShift && SHIFT_KO[k] ? SHIFT_KO[k] : k; };
-      var rows = [
-        ['ㅂ', 'ㅈ', 'ㄷ', 'ㄱ', 'ㅅ', 'ㅛ', 'ㅕ', 'ㅑ', 'ㅐ', 'ㅔ'],
-        ['ㅁ', 'ㄴ', 'ㅇ', 'ㄹ', 'ㅎ', 'ㅗ', 'ㅓ', 'ㅏ', 'ㅣ']
-      ];
-      rows.forEach(function (r) { html += '<div class="tp-vk-row">' + r.map(function (k) { return vkKeyHtml(map(k)); }).join('') + '</div>'; });
-      html += '<div class="tp-vk-row">' + vkFnHtml('shift', '⇧', 'mod' + (rt.vkShift ? ' pressed' : '')) +
-        ['ㅋ', 'ㅌ', 'ㅊ', 'ㅍ', 'ㅠ', 'ㅜ', 'ㅡ'].map(function (k) { return vkKeyHtml(map(k)); }).join('') +
-        vkFnHtml('backspace', '⌫', 'mod') + '</div>';
-      html += '<div class="tp-vk-row">' + vkFnHtml('space', '␣ 공백', 'space') + '</div>';
-      html += '<div class="tp-vk-note">가상 키보드는 두벌식 자모를 조합해 한글을 만듭니다. 휴대폰에서는 기본 키보드로도 입력할 수 있어요.</div>';
-    } else {
-      var q = isCode ? ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'] : ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
-      if (isCode) {
-        html += '<div class="tp-vk-row">' + '1234567890'.split('').map(function (c) { return vkKeyHtml(c); }).join('') + '</div>';
-        html += '<div class="tp-vk-row">' + '(){}[];:'.split('').map(function (c) { return vkKeyHtml(c); }).join('') + '</div>';
-        html += '<div class="tp-vk-row">' + '=+-_/<>"\''.split('').map(function (c) { return vkKeyHtml(c); }).join('') + '</div>';
-      }
-      var shiftChar = function (c) { return rt.vkShift ? c.toUpperCase() : c; };
-      html += '<div class="tp-vk-row">' + q.map(function (c) { return vkKeyHtml(shiftChar(c)); }).join('') + '</div>';
-      html += '<div class="tp-vk-row">' + 'asdfghjkl'.split('').map(function (c) { return vkKeyHtml(shiftChar(c)); }).join('') + '</div>';
-      html += '<div class="tp-vk-row">' + vkFnHtml('shift', '⇧', 'mod' + (rt.vkShift ? ' pressed' : '')) +
-        'zxcvbnm'.split('').map(function (c) { return vkKeyHtml(shiftChar(c)); }).join('') + vkFnHtml('backspace', '⌫', 'mod') + '</div>';
-      html += '<div class="tp-vk-row">' + vkKeyHtml('.') + vkKeyHtml(',') + vkFnHtml('space', '␣ 공백', 'space') +
-        (isCode ? vkFnHtml('enter', '⏎', 'mod') : '') + '</div>';
-    }
-    host.innerHTML = html;
-    renderVkNext();
-  }
-  function renderVkNext() {
-    if (!settings.vk) return;
-    var host = $('#tpVk');
-    $$('.tp-vk-key.next', host).forEach(function (el) { el.classList.remove('next'); });
-    if (settings.lang === 'ko' || rt.finished) return;
-    var next = rt.target[rt.typed.length];
-    if (!next) return;
-    var q = next.toLowerCase();
-    $$('.tp-vk-key[data-key]', host).forEach(function (el) {
-      if (el.getAttribute('data-key').toLowerCase() === q) el.classList.add('next');
-    });
-  }
-  function vkSync() {
-    var el = $('#tpInput');
-    var val = vk.base + composeSyl(vk.cur);
-    el.value = val;
-    handleValue(val);
-  }
-  function resetVkComposer(fromValue) {
-    vk.base = fromValue; vk.cur = [];
-  }
-  function vkPress(key, fn) {
-    var el = $('#tpInput');
-    if (rt.finished) { MS.toast('완료된 문장이에요 · ‘다시 시작’을 눌러 주세요'); return; }
-    if (fn === 'shift') { rt.vkShift = !rt.vkShift; renderVK(); return; }
-    if (settings.lang === 'ko') {
-      if (vk.base === null) resetVkComposer(el.value);
-      if (fn) {
-        if (fn === 'backspace') {
-          if (vk.cur.length) { var b = hangulBackspace(vk.cur); vk.cur = b.cur; if (b.del) { /* nothing more */ } }
-          else vk.base = vk.base.slice(0, -1);
-        } else if (fn === 'space') {
-          vk.base += composeSyl(vk.cur) + ' '; vk.cur = [];
-        } else if (fn === 'enter') {
-          vk.base += composeSyl(vk.cur) + '\n'; vk.cur = [];
-        }
-        vkSync();
-        return;
-      }
-      var res = hangulFeed(vk.cur, key);
-      vk.base += res.out; vk.cur = res.cur;
-      vkSync();
-      return;
-    }
-    // non-Korean: direct append
-    var val = el.value;
-    if (fn === 'backspace') val = val.slice(0, -1);
-    else if (fn === 'space') val += ' ';
-    else if (fn === 'enter') { if (settings.lang !== 'code') return; val += '\n'; }
-    else if (key) val += key;
-    el.value = val;
-    handleValue(val);
-  }
-
-  /* ---------- init ---------- */
-  function applySegUI() {
-    $$('#tpLangSeg button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-lang') === settings.lang); });
-    $$('#tpModeSeg button').forEach(function (b) {
-      b.classList.toggle('on', b.getAttribute('data-mode') === settings.mode);
-      if (b.getAttribute('data-mode') === 'word') b.disabled = settings.lang === 'code';
-    });
-    $('#tpCodeLang').hidden = settings.lang !== 'code';
-    $('#tpCodeLang').value = settings.codeLang;
-  }
-
-  function init() {
-    load();
-    applySegUI();
-    var input = $('#tpInput');
-
-    $('#tpLangSeg').addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-lang]'); if (!b) return;
-      var lang = b.getAttribute('data-lang');
-      if (lang === settings.lang) return;
-      settings.lang = lang;
-      if (lang === 'code') settings.mode = 'sentence';
-      rt.idx = 0;
-      save(); applySegUI(); loadTarget(true); renderVK();
-      MS.toast(LANG_LABEL[lang] + (lang === 'code' ? ' 코드 연습' : ' ' + (settings.mode === 'word' ? '단어' : '문장') + ' 연습') + '으로 바꿨어요');
-    });
-    $('#tpModeSeg').addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-mode]'); if (!b || b.disabled) return;
-      var mode = b.getAttribute('data-mode');
-      if (mode === settings.mode) return;
-      settings.mode = mode;
-      rt.idx = 0;
-      save(); applySegUI(); loadTarget(true); renderVK();
-      MS.toast(mode === 'word' ? '단어 연습으로 바꿨어요' : '문장 연습으로 바꿨어요');
-    });
-    $('#tpCodeLang').addEventListener('change', function () {
-      settings.codeLang = this.value; rt.idx = 0;
-      save(); loadTarget(true); renderVK();
-      MS.toast(this.options[this.selectedIndex].text + ' 코드로 바꿨어요');
-    });
-    $('#tpPrev').addEventListener('click', function () { moveTarget(-1); });
-    $('#tpNext').addEventListener('click', function () { moveTarget(1); });
-    $('#tpReset').addEventListener('click', function () { resetRound({ focus: true }); MS.toast('처음부터 다시 시작해요'); });
-    $('#tpResult').addEventListener('click', function (e) {
-      var b = e.target.closest('button'); if (!b) return;
-      if (b.id === 'tpResultNext') moveTarget(1);
-      else if (b.id === 'tpResultAgain') resetRound({ focus: true });
-    });
-    $('#tpVkToggle').addEventListener('click', function () {
-      settings.vk = !settings.vk; save(); renderVK();
-      vk.base = null; vk.cur = [];
-      MS.toast(settings.vk ? '가상 키보드를 켰어요' : '가상 키보드를 껐어요');
-      if (settings.vk && window.innerWidth < 1000) setTimeout(function () { $('#tpVk').scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);
-    });
-    $('#tpVk').addEventListener('mousedown', function (e) { e.preventDefault(); });
-    $('#tpVk').addEventListener('click', function (e) {
-      var b = e.target.closest('button'); if (!b) return;
-      vkPress(b.getAttribute('data-key'), b.getAttribute('data-fn'));
-    });
-    $('#tpClearHistory').addEventListener('click', function () {
-      if (!records.length) { MS.toast('지울 기록이 없어요'); return; }
-      MS.confirm({ title: '연습 기록을 지울까요?', body: '최고 기록과 최근 연습 이력이 모두 사라집니다.', ok: '지우기', danger: true }).then(function (ok) {
-        if (!ok) return;
-        records = []; save(); renderBests(); renderRecords();
-        MS.toast('연습 기록을 지웠어요');
-      });
-    });
-
-    input.addEventListener('compositionstart', function () { rt.composing = true; if (!rt.startedAt && !rt.finished) startClock(); });
-    input.addEventListener('compositionend', function () { rt.composing = false; resetVkComposer(null); handleValue(input.value); });
-    input.addEventListener('input', function (e) {
-      if (rt.composing || e.isComposing) {
-        if (!rt.startedAt && !rt.finished && input.value) startClock();
-        return;
-      }
-      resetVkComposer(null);
-      handleValue(input.value);
-    });
-    input.addEventListener('paste', function (e) { e.preventDefault(); MS.toast('붙여넣기 대신 직접 입력해 주세요'); });
-    input.addEventListener('drop', function (e) { e.preventDefault(); });
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && rt.target.indexOf('\n') === -1) e.preventDefault();
-      if (e.key === 'Tab') e.preventDefault();
-    });
-    input.addEventListener('focus', function () {
-      if (window.innerWidth < 1000) setTimeout(function () { input.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 220);
-    });
-
-    loadTarget(false);
-    renderVK();
-    renderBests();
-    renderRecords();
-  }
-
-  MS.register({
-    id: 'typing',
-    init: init,
-    show: renderVkNext,
-    commands: [
-      { group: '타이핑', label: '타이핑 다시 시작', keywords: 'typing reset 리셋', icon: 'reset', run: function () { resetRound({ focus: true }); MS.toast('처음부터 다시 시작해요'); } },
-      { group: '타이핑', label: '다음 문장으로', keywords: 'next typing 다음', icon: 'skip', run: function () { moveTarget(1); } },
-      { group: '타이핑', label: '가상 키보드 켜기 / 끄기', keywords: 'keyboard 가상 키보드', icon: 'keyboard', run: function () { settings.vk = !settings.vk; save(); renderVK(); MS.toast(settings.vk ? '가상 키보드를 켰어요' : '가상 키보드를 껐어요'); } }
-    ],
-    exportData: function () { return { settings: settings, records: records }; },
-    importData: function (d) {
-      if (!d || typeof d !== 'object') return false;
-      if (d.settings) settings = Object.assign({ lang: 'ko', mode: 'sentence', codeLang: 'js', vk: false }, d.settings);
-      if (settings.lang === 'code') settings.mode = 'sentence';
-      records = Array.isArray(d.records) ? d.records : [];
-      rt.idx = 0; save(); applySegUI(); loadTarget(false); renderVK(); renderBests(); renderRecords();
-      return true;
-    },
-    count: function () { return records.length; }
-  });
-})();
+HEAD.typing = () => '<button class="ib" data-a="tymenu" aria-label="더보기">' + ic('more') + '</button>';
+V.typing = () => {
+  const S = TS(); if (!ty.L.length && !ty.done) tyNew(); const W = weakL();
+  return '<div class="tyb">' + seg('tyl', Object.entries(TL), S.lang, 'sm') + (S.lang === 'code' ? seg('tyc', Object.entries(CL), S.codeLang, 'sm') : '') + '</div>' + seg('tpm', TM.filter(m => S.lang !== 'code' || !/key|word/.test(m[0])), S.m, 'tabs') +
+    (S.m === 'long' ? '<div class="chips" data-keepx="tl">' + longs().map((x, i) => '<button data-a="tytxt" data-v="' + i + '" aria-pressed="' + (i === ty.txt) + '">' + esc(x[1]) + '</button>').join('') + '<button data-a="tyown">+ 내 글</button></div>' : '') +
+    '<section class="card tyc" id="tyC">' + tyBox() + '</section>' + (S.vk ? '<div class="vk" id="vk">' + vkHtml() + '</div>' : '') +
+    '<div class="two cards"><section class="card"><h2>실력<span>' + (best(S.lang) ? '최고 ' + nf(best(S.lang)) + '타' : '') + '</span></h2>' + tyChart() + '</section><section class="card"><h2>자주 틀리는 글자</h2>' + (W.length ? '<div class="wkl">' + W.map(c => '<b>' + esc(c === ' ' ? '␣' : c) + '</b>').join('') + '</div><button class="btn wide" data-a="tyweak">이 글자만 연습</button>' : '<p class="nil s">연습하다 보면 알려 줄게요</p>') + '</section></div>';
+};
+function tyBox() {
+  const S = TS(), t = tyT(); if (ty.done) { const d = ty.done; return '<div class="tye"><span>' + esc(ty.title || TM.find(m => m[0] === S.m)[1]) + '</span><b class="huge">' + nf(d.kpm) + '<small>타</small></b><p>정확도 ' + d.acc + '% · ' + Math.round(d.sec) + '초' + (d.up ? ' · <em class="ok">최고 기록</em>' : '') + '</p><div class="btns c"><button class="btn" data-a="tyagain">다시</button><button class="btn pri" data-a="tynext">다음</button></div></div>'; }
+  return '<div class="tys"><div><span>타수</span><b id="tyR">0</b></div><div><span>정확도</span><b id="tyA">' + tyAcc() + '%</b></div><div><span>' + (S.m === 'time' ? '남은 시간' : '시간') + '</span><b id="tyS">' + (S.m === 'time' ? 60 : 0) + '초</b></div></div>' + (S.m === 'long' ? '<em class="bar"><i style="width:' + ty.i / ty.L.length * 100 + '%"></i></em>' : '') + '<div class="tyt' + (S.lang === 'code' ? ' code' : '') + '" data-a="tyfoc"><p class="pv">' + esc(ty.L[ty.i - 1] || '') + '&nbsp;</p><p id="tyT">' + tyLine() + '</p><p class="nx">' + esc(ty.L[ty.i + 1] || '') + '&nbsp;</p></div><textarea id="tyI" data-in="tyI" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="여기에 입력" placeholder="' + (ty.t0 ? '' : '따라 치면 시작해요') + '"' + (S.vk && matchMedia('(pointer:coarse)').matches ? ' inputmode="none"' : '') + '>' + esc(ty.v) + '</textarea><p class="hint l tyh" id="tyH">' + (t.length && ty.v.length >= t.length && ty.v !== t ? 'Enter를 누르면 다음 줄' : '') + '</p>';
+}
+function tyLine() { const t = tyT(), v = ty.v, b = best(TS().lang, TS().m), g = b && ty.ls ? Math.floor((Date.now() - ty.ls) / 6e4 * b / Math.max(1, strokes(t) / t.length)) : -1, L = v.length; let h = ''; for (let i = 0; i < Math.max(t.length, L); i++) { const c = t[i], pend = i === L - 1 && c && isKo(v[i]) && v[i] !== c, k = i >= t.length ? 'x' : i < L ? (v[i] === c ? 'o' : pend ? 'p' : 'x') : ''; h += '<i class="' + k + (i === L ? ' cu' : '') + (i === g && g < t.length && !ty.done ? ' gh' : '') + '">' + esc(i >= t.length ? v[i] : c === ' ' && k === 'x' ? '␣' : c) + '</i>'; } return h; }
+AFTER.typing = () => { const i = $('#tyI'); if (!i) return; i.onkeydown = e => { if (e.isComposing && e.key !== 'Enter') return; if (e.key === 'Enter') { e.preventDefault(); if (ty.v.length >= tyT().length) setTimeout(tyDoneLine, 0); } if (e.key === 'Tab') { e.preventDefault(); const m = /^ +/.exec(tyT().slice(ty.v.length)); if (m) { i.value += m[0]; IN.tyI(i.value, i); } } if (e.key === 'Escape') { e.stopPropagation(); A.tyagain(); } }; i.onpaste = i.ondrop = e => e.preventDefault(); if (matchMedia('(hover:hover) and (pointer:fine)').matches && !sheetOn()) i.focus({ preventScroll: true }); };
+LEAVE.typing = () => { clearInterval(ty.iv); if (!ty.done) { ty.L = []; ty.t0 = 0; } }; A.tyfoc = () => { const i = $('#tyI'); if (i) i.focus(); };
+/* 한글은 마지막 글자가 아직 만들어지는 중이라, 다음 글자로 넘어간 것만 맞고 틀림을 센다 */
+IN.tyI = v => {
+  const t = tyT(); if (ty.done) return; v = v.replace(/\n/g, ''); if (!ty.t0 && v) { ty.t0 = Date.now(); const S = TS(); ty.iv = setInterval(tyTick, 200); } if (!ty.ls && v) ty.ls = Date.now(); ty.v = v;
+  const end = v.length && isKo(v[v.length - 1]) && v !== t && v.length <= t.length ? v.length - 1 : v.length; for (; ty.fin < Math.min(end, t.length); ty.fin++) { const a = t[ty.fin], b = v[ty.fin]; ty.n++; if (a !== b) { ty.bad++; const x = jamo(a.toLowerCase()), y = jamo((b || '').toLowerCase()), M = db.typing.miss; [...x].forEach((j, i) => { if (j !== y[i] && j.trim()) M[j] = Math.min(20, (M[j] || 0) + 1); }); } else if (Math.random() < .25) [...jamo(a.toLowerCase())].forEach(j => { if (db.typing.miss[j]) { db.typing.miss[j] = +(db.typing.miss[j] * .93).toFixed(2); if (db.typing.miss[j] < .3) delete db.typing.miss[j]; } }); }
+  if (v === t || v.length > t.length) return tyDoneLine(); $('#tyT').innerHTML = tyLine(); $('#tyH').textContent = v.length >= t.length ? 'Enter를 누르면 다음 줄' : ''; tyStat(); vkNext();
+};
+const tyStat = () => { const r = $('#tyR'); if (!r) return; r.textContent = nf(tyRate()); $('#tyA').textContent = tyAcc() + '%'; $('#tyS').textContent = (TS().m === 'time' ? Math.max(0, Math.ceil(60 - tySec())) : Math.floor(tySec())) + '초'; };
+function tyTick() { if (cur !== 'typing' || !ty.t0) return clearInterval(ty.iv); if (TS().m === 'time' && tySec() >= 60) return tyEnd(); tyStat(); const e = $('#tyT'); if (e && best(TS().lang, TS().m)) e.innerHTML = tyLine(); }
+function tyDoneLine() {
+  const t = tyT(), S = TS(), v = ty.v.slice(0, t.length); for (; ty.fin < t.length; ty.fin++) { ty.n++; if (v[ty.fin] !== t[ty.fin]) ty.bad++; } ty.ok += curOk(); ty.v = ''; ty.fin = 0; ty.i++; ty.vk = []; ty.vb = null; ty.ls = Date.now(); buzz(8);
+  const I1 = $('#tyI'); if (S.m === 'long' ? ty.i >= ty.L.length : S.m !== 'time' && ty.i >= (S.m === 'sentence' ? 5 : 4) && !(S.lang === 'code' && ty.i < 5)) return tyEnd(); if (ty.i >= ty.L.length - 1 && S.m !== 'long') ty.L.push(...moreLines());
+  if (I1) { I1.value = ''; I1.blur && I1.focus(); const p = $('.tyt'); $('.pv').innerHTML = esc(ty.L[ty.i - 1]) + '&nbsp;'; $('#tyT').innerHTML = tyLine(); $('.nx').innerHTML = esc(ty.L[ty.i + 1] || '') + '&nbsp;'; $('#tyH').textContent = ''; const b = $('#tyC>.bar i'); if (b) b.style.width = ty.i / ty.L.length * 100 + '%'; tyStat(); vkNext(); }
+}
+function tyEnd() {
+  clearInterval(ty.iv); const S = TS(), sec = S.m === 'time' ? 60 : Math.max(1, tySec()); ty.ok += curOk(); const kpm = Math.round(ty.ok / sec * 60), acc = tyAcc(), b = best(S.lang, S.m); ty.done = { kpm, acc, sec, up: acc >= 80 && kpm > b };
+  db.typing.records.unshift({ id: uid('r'), iso: new Date().toISOString(), lang: S.lang, mode: S.m === 'word' ? 'word' : 'sentence', m: S.m, codeLang: S.codeLang, kpm, cpm: S.lang === 'ko' ? Math.round(kpm / 2.4) : kpm, wpm: Math.round(kpm / 5), acc, chars: ty.n, seconds: Math.round(sec * 10) / 10, name: ty.title }); db.typing.records.length = Math.min(db.typing.records.length, 500); save('typing'); ty.v = ''; if (ty.done.up && b) { tone([[784, 0], [988, .12], [1318, .24, .7]], .12); } if (cur === 'typing') render();
+}
+A.tyagain = () => { const L = ty.L.slice(0, Math.max(5, ty.i)), n = ty.title, x = ty.txt; tyNew(); if (TS().m !== 'long') ty.L = L.concat(ty.L); render(); A.tyfoc(); }; A.tynext = () => { if (TS().m === 'long') ty.txt = (ty.txt + 1) % longs().length; tyNew(); render(); A.tyfoc(); };
+PICK.tyl = v => { TS().lang = v; if (v === 'code' && /key|word/.test(TS().m)) TS().m = 'sentence'; ty.txt = 0; tyNew(); save('typing'); render(); }; PICK.tyc = v => { TS().codeLang = v; ty.txt = 0; tyNew(); save('typing'); render(); };
+PICK.tpm = v => { TS().m = v; TS().mode = v === 'word' ? 'word' : 'sentence'; if (v === 'weak' && !weakLine()) { TS().m = 'sentence'; toast('아직 자주 틀린 글자가 없어요'); } tyNew(); save('typing'); render(); }; A.tyweak = () => PICK.tpm('weak'); A.tytxt = v => { ty.txt = +v; tyNew(); render(); };
+/* 내 글: 붙여넣거나 노트에서 */
+A.tyown = () => sheet('내 글로 연습', '<form data-f="tyown"><input class="in" id="owN" maxlength="30" placeholder="이름"><textarea class="in" id="owT" rows="6" placeholder="연습할 글을 붙여 넣으세요"></textarea><button class="btn pri wide">시작</button></form>' + (db.notes.notes.length ? '<h3>노트에서</h3><div class="list">' + db.notes.notes.filter(n => plain(n.body).length > 10).slice(0, 12).map(n => '<button class="row" data-a="tynote" data-v="' + n.id + '"><span class="rb"><b>' + esc(nTitle(n)) + '</b></span></button>').join('') + '</div>' : '') + (db.typing.own.length ? '<h3>넣어 둔 글</h3><div class="list">' + db.typing.own.map((o, i) => '<div class="row"><span class="rb"><b>' + esc(o.n) + '</b></span><button class="ib" data-a="owdel" data-v="' + i + '" aria-label="지우기">' + ic('bin') + '</button></div>').join('') + '</div>' : ''));
+function tyOwn(n, t) { t = t.trim().slice(0, 6000); if (t.length < 5) return toast('글이 너무 짧아요'); db.typing.own = [{ n: n || t.split('\n')[0].slice(0, 16), t }].concat(db.typing.own.filter(o => o.t !== t)).slice(0, 12); const S = TS(); S.m = 'long'; if (S.lang !== 'code') S.lang = /[가-힣]/.test(t) ? 'ko' : 'en'; save('typing'); closeSheet(); ty.txt = longs().findIndex(x => x[0] === 'own' && x[2] === t); tyNew(); go('typing'); }
+FM.tyown = () => tyOwn(inp('owN'), $('#owT').value); A.tynote = id => tyOwn(nTitle(note(id)), note(id).body.split('\n').map(l => plain(l)).join('\n')); A.ntype = () => { const n = act(); closeSheet(); tyOwn(nTitle(n), n.body.split('\n').map(l => plain(l)).join('\n')); }; A.owdel = i => { db.typing.own.splice(+i, 1); save('typing'); ty.txt = 0; A.tyown(); };
+function tyChart() { const S = TS(), R = recs(S.lang).filter(rv).slice(0, 40).reverse(); if (R.length < 2) return '<p class="nil s">' + (recs(S.lang).length && S.lang === 'ko' ? '이제 한글은 자음 모음 하나하나를 세요. 두 번만 치면 그래프가 생겨요' : '두 번만 치면 그래프가 생겨요') + '</p>'; const mx = Math.max(...R.map(rv)), mn = Math.min(...R.map(rv)) * .8, X = i => 4 + i / (R.length - 1) * 292, Y = v => 84 - (v - mn) / Math.max(1, mx - mn) * 74, last = R.slice(-5), f = R.slice(0, 5); return '<svg class="line" viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true"><path d="M' + R.map((r, i) => X(i).toFixed(1) + ' ' + Y(rv(r)).toFixed(1)).join('L') + '"/></svg><p class="hint l">요즘 평균 ' + nf(avg(last, rv)) + '타 · 정확도 ' + Math.round(avg(last, r => r.acc)) + '%' + (R.length > 9 ? ' · 처음보다 ' + (avg(last, rv) >= avg(f, rv) ? '+' : '−') + nf(Math.abs(avg(last, rv) - avg(f, rv))) + '타' : '') + '</p>'; }
+A.tymenu = () => sheet('타자 연습', sw('tvk', '자판 보기', TS().vk, 'tyvk') + '<h3>최근 기록</h3><div class="list">' + (db.typing.records.slice(0, 40).map(r => '<div class="row"><span class="rb"><b>' + esc(r.name || TL[r.lang] + ' ' + (TM.find(m => m[0] === (r.m || r.mode)) || ['', '문장'])[1]) + '</b><small>' + dayName(key(new Date(r.iso))) + ' ' + hm(r.iso) + ' · 정확도 ' + r.acc + '%</small></span><span class="am">' + (rv(r) ? nf(rv(r)) + '타' : r.cpm + '자') + '</span></div>').join('') || '<p class="nil">아직 없어요</p>') + '</div>' + (db.typing.records.length ? '<button class="btn bad wide" data-a="tyclr">기록 지우기</button>' : ''));
+CH.tyvk = v => { TS().vk = v; save('typing'); render(); }; A.tyclr = () => { closeSheet(); withUndo('typing', () => { db.typing.records = []; db.typing.miss = {}; }, '기록을 지웠어요'); };
+/* 자판: 다음에 누를 글쇠를 보여 주고, 손으로 눌러도 된다 */
+const KB = { ko: ['ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ', 'ㅁㄴㅇㄹㅎㅗㅓㅏㅣ', 'ㅋㅌㅊㅍㅠㅜㅡ'], en: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'] }, SHF = { ㅂ: 'ㅃ', ㅈ: 'ㅉ', ㄷ: 'ㄸ', ㄱ: 'ㄲ', ㅅ: 'ㅆ', ㅐ: 'ㅒ', ㅔ: 'ㅖ' }; let shOn = false;
+function vkHtml() { const l = TS().lang === 'ko' ? 'ko' : 'en', M = db.typing.miss, mx = Math.max(1, ...Object.values(M)), k = c => { const x = shOn ? SHF[c] || c.toUpperCase() : c; return '<button data-a="vk" data-v="' + x + '" style="--h:' + (M[c] ? (M[c] / mx * .45).toFixed(2) : 0) + '">' + x + '</button>'; }; return KB[l].map((r, i) => '<div>' + (i === 2 ? '<button class="w" data-a="vkf" data-v="sh" aria-pressed="' + shOn + '">⇧</button>' : '') + [...r].map(k).join('') + (i === 2 ? '<button class="w" data-a="vkf" data-v="bk">⌫</button>' : '') + '</div>').join('') + (TS().lang === 'code' ? '<div>' + [...'(){}[]<>=+'].map(k).join('') + '</div><div>' + [...'.,;:"\'`/_-'].map(k).join('') + '</div><div>' + [...'0123456789'].map(k).join('') + '</div>' : '') + '<div>' + (TS().lang === 'code' ? '' : [...(l === 'ko' ? ',' : ",'")].map(k).join('')) + '<button class="sp1" data-a="vkf" data-v=" ">&nbsp;</button>' + (TS().lang === 'code' ? '' : k('.')) + '<button class="w" data-a="vkf" data-v="en">↵</button></div>'; }
+function vkNext() { const b = $('#vk'); if (!b) return; const t = tyT(), v = ty.v; let n = ''; const c = v.length ? v.length - 1 : 0; if (v.length && v[c] !== t[c] && t[c]) { const a = jamo(t[c]), y = jamo(v[c]); n = a.startsWith(y) ? a[y.length] : ''; } else n = t[v.length] ? jamo(t[v.length])[0] : ''; $$('button', b).forEach(e => e.classList.toggle('nx1', !!n && (e.dataset.v === n || e.dataset.v === n.toLowerCase() || SHF[e.dataset.v] === n))); }
+const vkOut = () => { const q = ty.vk; let s = '', a = '', b = '', c = ''; const out = () => { s += a && b ? syl(a, b, c) : a || b; a = b = c = ''; }; q.forEach(j => { const vow = JUNG.includes(j); if (vow) { if (c) { const p = SPL[c], mv = p ? p[1] : c; c = p ? p[0] : ''; const keep = mv; out(); a = keep; b = j; } else if (a && b && JOIN[b + j]) b = JOIN[b + j]; else if (a && !b) b = j; else if (!a && b && JOIN[b + j]) b = JOIN[b + j]; else { out(); b = j; } } else if (a && b && !c && JONG.includes(j)) c = j; else if (c && JOIN[c + j]) c = JOIN[c + j]; else { out(); a = j; } }); out(); return s; };
+const vkPut = () => { const i = $('#tyI'); i.value = (ty.vb || '') + vkOut(); IN.tyI(i.value, i); };
+A.vk = v => { const i = $('#tyI'); if (!i || ty.done) return; if (ty.vb == null) { ty.vb = i.value; ty.vk = []; } if (isKo(v)) ty.vk.push(v); else { ty.vb += vkOut() + v; ty.vk = []; } if (shOn) { shOn = false; $('#vk').innerHTML = vkHtml(); } vkPut(); vkNext(); };
+A.vkf = v => { const i = $('#tyI'); if (!i || ty.done) return; if (v === 'sh') { shOn = !shOn; $('#vk').innerHTML = vkHtml(); return vkNext(); } if (ty.vb == null) { ty.vb = i.value; ty.vk = []; } if (v === 'bk') { if (ty.vk.length) ty.vk.pop(); else ty.vb = ty.vb.slice(0, -1); } else if (v === 'en') { if (ty.v.length >= tyT().length) tyDoneLine(); return; } else { ty.vb += vkOut() + ' '; ty.vk = []; } vkPut(); };

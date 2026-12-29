@@ -1,476 +1,106 @@
-/* Meridian Suite v2 — 02 Focus & Sprint */
-(function () {
-  'use strict';
-  var MS = window.MS;
-  var $ = MS.$, $$ = MS.$$, esc = MS.esc;
+/* 집중: 할 일, 타이머, 기록 */
+const PH = { focus: '집중', short: '짧은 휴식', long: '긴 휴식' };
+FIX.focus = o => {
+  o.tasks = arr(o.tasks).filter(t => t && t.title).map(t => Object.assign(t, { id: t.id || uid('t'), done: !!t.done, due: t.due || '', est: clamp(num(t.est), 0, 12) }));
+  o.sessions = arr(o.sessions).filter(s => s && s.endedAt).map(s => { s.date = s.date || key(new Date(s.endedAt)); return s; }); o.activeTaskId = o.activeTaskId || null; o.cycleCount = clamp(num(o.cycleCount), 0, 20); o.phase = PH[o.phase] ? o.phase : 'focus';
+  const s = o.settings = Object.assign({ focus: 25, short: 5, long: 15, rounds: 4, sound: true, noise: 'none', volume: 40, auto: false, dnd: true, goal: 120 }, obj(o.settings));
+  s.focus = clamp(num(s.focus, 25), 1, 180); s.short = clamp(num(s.short, 5), 1, 60); s.long = clamp(num(s.long, 15), 1, 90); s.rounds = clamp(num(s.rounds, 4), 2, 8); s.goal = clamp(num(s.goal, 120), 0, 900); if (!NOISE.some(n => n[0] === s.noise)) s.noise = 'none';
+  const r = o.run = obj(o.run); if (!r.total) Object.assign(r, { on: false, sw: false, total: s[o.phase] * 6e4, left: s[o.phase] * 6e4, endsAt: 0, t0: 0, at: 0 }); return o;
+};
+const NOISE = [['none', '없음'], ['rain', '비'], ['wave', '파도'], ['fire', '모닥불'], ['brown', '낮은 소음'], ['white', '백색 소음']];
+const R0 = () => db.focus.run, task = id => db.focus.tasks.find(t => t.id === id), aTask = () => task(db.focus.activeTaskId);
+const leftMs = () => { const r = R0(); return r.sw ? r.t0 + (r.on ? Date.now() - r.at : 0) : r.on ? Math.max(0, r.endsAt - Date.now()) : r.left; };
+const running = () => R0().on, begun = () => { const r = R0(); return r.on || (r.sw ? r.t0 > 0 : r.left < r.total); };
+const fcTime = () => clock(R0().sw ? leftMs() / 1000 : Math.ceil(leftMs() / 1000));
+const focusOn = k => sum(db.focus.sessions.filter(s => s.phase === 'focus' && s.date === k), s => s.minutes);
+function addTask(t, due, est) { const x = { id: uid('t'), title: String(t).slice(0, 120), done: false, createdAt: Date.now(), doneAt: null, due: due || '', est: est || 0 }; db.focus.tasks.unshift(x); return x; }
+const tasksNow = () => db.focus.tasks.filter(t => !t.done && (!t.due || t.due <= TD())), doneToday = () => db.focus.tasks.filter(t => t.done && t.doneAt && key(new Date(t.doneAt)) === TD());
 
-  var KEY = 'focus';
-  var PHASES = { focus: { label: '집중', en: 'FOCUS' }, short: { label: '짧은 휴식', en: 'SHORT BREAK' }, long: { label: '긴 휴식', en: 'LONG BREAK' } };
-  var RING_C = 2 * Math.PI * 146;
+/* 소리 */
+let nz = [], lock = null;
+function noiseStop() { nz.forEach(n => { try { n.stop ? n.stop() : 0; n.disconnect(); } catch (e) { } }); nz = []; }
+function noiseGo() {
+  noiseStop(); const s = db.focus.settings; if (s.noise === 'none' || !running() || db.focus.phase !== 'focus' && !R0().sw || !audio()) return;
+  try {
+    const len = ac.sampleRate * 4, b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0); let l = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; if (/brown|wave|fire/.test(s.noise)) { l = (l + .02 * w) / 1.02; d[i] = l * 3.2; } else d[i] = w; if (s.noise === 'fire' && Math.random() < .00012) for (let j = 0; j < 300 && i + j < len; j++) d[i + j] += (Math.random() * 2 - 1) * (1 - j / 300) * .9; }
+    const src = ac.createBufferSource(); src.buffer = b; src.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = { rain: 1100, wave: 600, fire: 2400, brown: 700, white: 9000 }[s.noise]; const g = ac.createGain(); g.gain.value = s.volume / 100 * (s.noise === 'white' ? .1 : .22); src.connect(f); f.connect(g); let out = g;
+    if (s.noise === 'wave') { const m = ac.createGain(), o = ac.createOscillator(), a = ac.createGain(); o.frequency.value = .11; a.gain.value = .45; m.gain.value = .55; o.connect(a); a.connect(m.gain); g.connect(m); out = m; o.start(); nz.push(o, a, m); }
+    out.connect(ac.destination); src.start(); nz.push(src, f, g);
+  } catch (e) { }
+}
+async function stayOn(v) { try { if (v && navigator.wakeLock && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } else if (!v && lock) { lock.release(); lock = null; } } catch (e) { } }
 
-  var state = {
-    tasks: [], sessions: [], activeTaskId: null,
-    settings: { focus: 25, short: 5, long: 15, rounds: 4, sound: true, noise: 'none', volume: 40, auto: false, dnd: true },
-    cycleCount: 0, phase: 'focus'
-  };
-  var rt = { running: false, endsAt: 0, remainingMs: 0, totalMs: 0, tickId: null, dndOn: false, wakeLock: null };
+/* 타이머. 끝나는 시각을 저장해 두니 화면을 닫았다 열어도 이어진다 */
+function fcSet(p, m) { const o = db.focus; o.phase = p; const t = (m || o.settings[p]) * 6e4; o.run = { on: false, sw: false, total: t, left: t, endsAt: 0, t0: 0, at: 0 }; }
+function fcStart() { const r = R0(); if (r.on) return; audio(); if (r.sw) r.at = Date.now(); else { if (r.left <= 0) r.left = r.total; r.endsAt = Date.now() + r.left; } r.on = true; r.st = r.st || Date.now(); save('focus'); noiseGo(); stayOn(true); fcPaint(); }
+function fcPause() { const r = R0(); if (!r.on) return; if (r.sw) { r.t0 += Date.now() - r.at; r.at = 0; } else r.left = Math.max(0, r.endsAt - Date.now()); r.on = false; save('focus'); noiseStop(); stayOn(false); fcPaint(); }
+function fcLog(p, m, at) { const t = aTask(); db.focus.sessions.push({ id: uid('s'), taskId: p === 'focus' && t ? t.id : null, taskTitle: p === 'focus' && t ? t.title : '', phase: p, minutes: m, startedAt: at - m * 6e4, endedAt: at, date: key(new Date(at)) }); if (db.focus.sessions.length > 6000) db.focus.sessions = db.focus.sessions.slice(-6000); }
+function fcDone(at) {
+  const o = db.focus, p = o.phase, late = Date.now() - at > 15e3; noiseStop(); stayOn(false); fcLog(p, Math.round(R0().total / 6e4), at); const m = Math.round(R0().total / 6e4);
+  if (p === 'focus') o.cycleCount++; const nx = p === 'focus' ? (o.cycleCount >= o.settings.rounds ? 'long' : 'short') : 'focus'; if (p === 'long') o.cycleCount = 0; fcSet(nx); save('focus');
+  if (!late && o.settings.sound) { tone(p === 'focus' ? [[660, 0], [880, .2], [1320, .42, 1.1]] : [[880, 0], [660, .22, .9]]); buzz([200, 100, 200]); }
+  const msg = p === 'focus' ? dur(m) + ' 집중했어요' + (late ? ' · ' + ko(hm(at)) + '에 끝남' : '') : '쉬는 시간이 끝났어요'; notify(msg, p === 'focus' ? '잠깐 쉬어요' : '다시 시작할까요?'); toast(msg); if ($('#full').className === 'zen' && !o.settings.auto) closeFull();
+  if (o.settings.auto && !late) fcStart(); else render();
+}
+function fcEnd() {   /* 중간에 끝내도 한 만큼은 남긴다 */
+  const r = R0(), el = r.sw ? leftMs() : r.total - leftMs(), m = Math.floor(el / 6e4), p = r.sw ? 'focus' : db.focus.phase; noiseStop(); stayOn(false); if ($('#full').className === 'zen') { fullEnd = null; closeFull(); }
+  if (p === 'focus' && m >= 1) withUndo('focus', () => { fcLog('focus', m, Date.now()); fcSet('focus'); }, dur(m) + ' 기록했어요'); else { fcSet(r.sw ? 'focus' : db.focus.phase); save('focus'); render(); }
+}
+function fcQuick(m) { if (running()) return go('focus'); go('focus'); fcSet('focus', m); fcStart(); if (db.focus.settings.dnd) A.zen(); }
+A.fcgo = () => { if (running()) fcPause(); else { const fresh = !begun(); fcStart(); if (fresh && db.focus.settings.dnd && db.focus.phase === 'focus' && cur === 'focus') A.zen(); } };
+A.fcend = () => fcEnd(); A.fcskip = () => { const o = db.focus, n = o.phase === 'focus' ? 'short' : 'focus'; if (o.phase === 'long') o.cycleCount = 0; if (o.phase === 'focus' && begun() && (R0().total - leftMs()) >= 6e4) fcLog('focus', Math.floor((R0().total - leftMs()) / 6e4), Date.now()); noiseStop(); fcSet(n); save('focus'); render(); };
+PICK.fph = v => { if (begun() && running()) fcPause(); if (v === 'sw') { fcSet('focus'); Object.assign(R0(), { sw: true, total: 1, left: 0 }); } else fcSet(v); save('focus'); render(); };
+let lastT = '';
+setInterval(() => { if (!db.focus) return; if (today !== TD()) { today = TD(); if (!layer() && !typingNow()) render(); } const r = R0(); if (r.on && !r.sw && Date.now() >= r.endsAt) return fcDone(r.endsAt); if (r.on || lastT) fcPaint(); }, 250);
+const typingNow = () => /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '');
+function fcPaint() {
+  const t = fcTime(), k = t + running() + begun(); if (k === lastT) return; lastT = begun() ? k : ''; const r = R0(), f = r.sw ? (leftMs() / 36e5) % 1 : r.total ? leftMs() / r.total : 1;
+  $$('.fct').forEach(e => e.textContent = t); $$('.fcr').forEach(e => e.style.strokeDashoffset = 100 - f * 100); $$('.fcb').forEach(b => b.innerHTML = running() ? ic('pause') + '<span>멈춤</span>' : ic('play') + '<span>' + (begun() ? '이어서' : '시작') + '</span>'); $$('.fcx').forEach(b => b.hidden = !begun());
+  document.title = running() ? t + ' ' + (r.sw ? '집중' : PH[db.focus.phase]) : 'Meridian Suite'; miniBar();
+}
+function miniBar() { const m = $('#mini'); if (!m || !db.focus) return; const s = begun() && !(cur === 'focus' && !page) && $('#full').hidden; m.hidden = !s; if (!s) return; m.innerHTML = '<button data-go="focus"><b class="fct">' + fcTime() + '</b><span>' + esc(db.focus.phase === 'focus' ? (aTask() ? aTask().title : '집중') : PH[db.focus.phase]) + '</span></button><button class="ib" data-a="fcgo" aria-label="' + (running() ? '멈춤' : '이어서') + '">' + ic(running() ? 'pause' : 'play') + '</button>'; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && db.focus && running()) stayOn(true); });
 
-  /* ---------- audio ---------- */
-  var actx = null, noiseSrc = null, noiseGain = null, noiseNodes = [];
-  function ensureAudio() {
-    try {
-      if (!actx) {
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return null;
-        actx = new AC();
-      }
-      if (actx.state === 'suspended') { try { actx.resume(); } catch (e) {} }
-      return actx;
-    } catch (e) { return null; }
-  }
-  function makeNoiseBuffer(ctx, type) {
-    var len = ctx.sampleRate * 2;
-    var buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    var data = buf.getChannelData(0);
-    if (type === 'brown') {
-      var last = 0;
-      for (var i = 0; i < len; i++) {
-        var w = Math.random() * 2 - 1;
-        last = (last + 0.02 * w) / 1.02;
-        data[i] = last * 3.2;
-      }
-    } else {
-      for (var j = 0; j < len; j++) data[j] = Math.random() * 2 - 1;
-    }
-    return buf;
-  }
-  function stopNoise() {
-    try { if (noiseSrc) { noiseSrc.stop(); noiseSrc.disconnect(); } } catch (e) {}
-    noiseNodes.forEach(function (n) { try { n.disconnect(); } catch (e) {} });
-    noiseSrc = null; noiseGain = null; noiseNodes = [];
-  }
-  function startNoise() {
-    stopNoise();
-    if (!state.settings.sound || state.settings.noise === 'none' || !rt.running) return;
-    var ctx = ensureAudio(); if (!ctx) return;
-    try {
-      var src = ctx.createBufferSource();
-      src.buffer = makeNoiseBuffer(ctx, state.settings.noise === 'brown' ? 'brown' : 'white');
-      src.loop = true;
-      var gain = ctx.createGain();
-      gain.gain.value = (state.settings.volume / 100) * 0.16;
-      var last = src;
-      if (state.settings.noise === 'rain') {
-        var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; lp.Q.value = 0.4;
-        var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 260;
-        src.connect(lp); lp.connect(hp); last = hp;
-      } else if (state.settings.noise === 'brown') {
-        var lp2 = ctx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 700;
-        src.connect(lp2); last = lp2;
-      }
-      last.connect(gain); gain.connect(ctx.destination);
-      src.start();
-      noiseSrc = src; noiseGain = gain; noiseNodes = [gain, last];
-    } catch (e) {}
-  }
-  function beep() {
-    if (!state.settings.sound) return;
-    var ctx = ensureAudio(); if (!ctx) return;
-    try {
-      var now = ctx.currentTime;
-      [[880, 0, 0.14], [1174.66, 0.17, 0.22]].forEach(function (n) {
-        var o = ctx.createOscillator(), g = ctx.createGain();
-        o.type = 'sine'; o.frequency.value = n[0];
-        g.gain.setValueAtTime(0.0001, now + n[1]);
-        g.gain.exponentialRampToValueAtTime(0.14, now + n[1] + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + n[1] + n[2]);
-        o.connect(g); g.connect(ctx.destination);
-        o.start(now + n[1]); o.stop(now + n[1] + n[2] + 0.03);
-      });
-    } catch (e) {}
-  }
-  async function requestWakeLock() {
-    try {
-      if (navigator.wakeLock && !rt.wakeLock) {
-        rt.wakeLock = await navigator.wakeLock.request('screen');
-        rt.wakeLock.addEventListener('release', function () { rt.wakeLock = null; });
-      }
-    } catch (e) {}
-  }
-  function releaseWakeLock() {
-    try { if (rt.wakeLock) rt.wakeLock.release(); } catch (e) {}
-    rt.wakeLock = null;
-  }
-
-  /* ---------- load / save ---------- */
-  function load() {
-    var d = MS.store.get(KEY, null);
-    if (d && typeof d === 'object') {
-      state.tasks = Array.isArray(d.tasks) ? d.tasks.filter(function (t) { return t && t.title; }) : [];
-      state.sessions = Array.isArray(d.sessions) ? d.sessions.filter(function (s) { return s && s.endedAt; }) : [];
-      state.activeTaskId = d.activeTaskId || null;
-      state.cycleCount = MS.clamp(Number(d.cycleCount) || 0, 0, 20);
-      state.phase = PHASES[d.phase] ? d.phase : 'focus';
-      if (d.settings && typeof d.settings === 'object') {
-        var s = d.settings;
-        state.settings.focus = MS.clamp(MS.num(s.focus, 25), 1, 180);
-        state.settings.short = MS.clamp(MS.num(s.short, 5), 1, 60);
-        state.settings.long = MS.clamp(MS.num(s.long, 15), 1, 90);
-        state.settings.rounds = MS.clamp(MS.num(s.rounds, 4), 2, 8);
-        state.settings.sound = s.sound !== false;
-        state.settings.noise = ['none', 'brown', 'white', 'rain'].indexOf(s.noise) !== -1 ? s.noise : 'none';
-        state.settings.volume = MS.clamp(MS.num(s.volume, 40), 0, 100);
-        state.settings.auto = !!s.auto;
-        state.settings.dnd = s.dnd !== false;
-      }
-    }
-  }
-  function save() {
-    MS.store.set(KEY, {
-      tasks: state.tasks, sessions: state.sessions, activeTaskId: state.activeTaskId,
-      settings: state.settings, cycleCount: state.cycleCount, phase: state.phase
-    });
-  }
-  function phaseMinutes(p) { return state.settings[p] * 60000; }
-  function activeTask() { return state.tasks.filter(function (t) { return t.id === state.activeTaskId; })[0] || null; }
-  function fmtClock(ms) {
-    var s = Math.max(0, Math.ceil(ms / 1000));
-    var m = Math.floor(s / 60), ss = s % 60;
-    return MS.pad2(m) + ':' + MS.pad2(ss);
-  }
-  function todaySessions() { var t = MS.todayStr(); return state.sessions.filter(function (s) { return s.date === t; }); }
-  function minsOf(list) { return Math.round(list.reduce(function (a, s) { return a + (Number(s.minutes) || 0); }, 0)); }
-
-  /* ---------- render ---------- */
-  function renderSettingsInputs() {
-    var s = state.settings;
-    $('#fcSetFocus').value = s.focus; $('#fcSetShort').value = s.short;
-    $('#fcSetLong').value = s.long; $('#fcSetRounds').value = s.rounds;
-    $('#fcAuto').checked = s.auto; $('#fcDnd').checked = s.dnd;
-    $('#fcNoise').value = s.noise; $('#fcVol').value = s.volume;
-    var mb = $('#fcMuteBtn');
-    mb.setAttribute('aria-pressed', s.sound ? 'false' : 'true');
-    mb.setAttribute('aria-label', s.sound ? '소리 음소거' : '소리 켜기');
-    mb.innerHTML = MS.icon(s.sound ? 'volume' : 'mute');
-  }
-  function renderPhaseUI() {
-    var p = state.phase;
-    $$('#fcPhaseSeg button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-phase') === p); });
-    $('#fcPhaseLabel').textContent = PHASES[p].label;
-    $('.fc-ring-wrap').setAttribute('data-phase', p);
-    var task = activeTask();
-    $('#fcTaskHint').textContent = p === 'focus' ? (task ? task.title : '작업을 선택하세요') : '잠시 쉬어가세요';
-    var dots = '';
-    for (var i = 0; i < state.settings.rounds; i++) {
-      var cls = i < state.cycleCount % (state.settings.rounds + 1) || (state.cycleCount >= state.settings.rounds && false) ? 'done' : (i === state.cycleCount && p === 'focus' ? 'now' : '');
-      if (state.cycleCount >= state.settings.rounds) cls = 'done';
-      dots += '<span class="fc-dot ' + cls + '"></span>';
-    }
-    $('#fcCycle').innerHTML = dots;
-    $('#fcCycle').title = '긴 휴식까지 ' + state.settings.rounds + '회 중 ' + Math.min(state.cycleCount, state.settings.rounds) + '회';
-  }
-  function renderTimer() {
-    var txt = fmtClock(rt.remainingMs);
-    $('#fcTime').textContent = txt;
-    var frac = rt.totalMs > 0 ? MS.clamp(rt.remainingMs / rt.totalMs, 0, 1) : 1;
-    $('#fcRingFg').style.strokeDashoffset = String(RING_C * (1 - frac));
-    $('#fcRingFg').style.strokeDasharray = String(RING_C);
-    var btn = $('#fcStart');
-    btn.innerHTML = MS.icon(rt.running ? 'pause' : 'play') + '<span id="fcStartLabel">' + (rt.running ? '일시정지' : (rt.remainingMs < rt.totalMs ? '계속' : '시작')) + '</span>';
-    $('#dndTime').textContent = txt;
-    $('#dndBar').style.width = (frac * 100) + '%';
-    $('#dndPhase').textContent = PHASES[state.phase].label;
-    $('#dndCycle').textContent = '사이클 ' + Math.min(state.cycleCount + (state.phase === 'focus' ? 1 : 0), state.settings.rounds) + ' / ' + state.settings.rounds;
-    var task = activeTask();
-    $('#dndTask').textContent = state.phase === 'focus' ? (task ? task.title : '오늘의 집중') : '잠시 숨을 고르세요';
-    $('#dndToggle').innerHTML = MS.icon(rt.running ? 'pause' : 'play') + '<span id="dndToggleLabel">' + (rt.running ? '일시정지' : '계속') + '</span>';
-  }
-  function renderTasks() {
-    var host = $('#fcTasks');
-    var t = MS.todayStr();
-    var todayFocus = state.sessions.filter(function (s) { return s.date === t && s.phase === 'focus'; });
-    if (!state.tasks.length) {
-      host.innerHTML = '<div class="empty">' + MS.icon('check') + '<b>작업이 없어요</b>할 일을 적어 두면 집중 세션이 그 작업에 쌓입니다.</div>';
-    } else {
-      host.innerHTML = state.tasks.map(function (task) {
-        var mins = todayFocus.filter(function (s) { return s.taskId === task.id; }).reduce(function (a, s) { return a + (Number(s.minutes) || 0); }, 0);
-        return '<div class="fc-task-row' + (task.id === state.activeTaskId ? ' active' : '') + (task.done ? ' done' : '') + '" data-id="' + task.id + '">' +
-          '<button type="button" class="fc-task-check" data-act="done" aria-label="' + (task.done ? '완료 해제' : '완료') + '">' + MS.icon('check') + '</button>' +
-          '<button type="button" class="fc-task-title" data-act="pick" title="' + MS.escAttr(task.title) + '">' + esc(task.title) + '</button>' +
-          '<span class="fc-task-mins">' + (mins ? mins + '분' : '') + '</span>' +
-          '<button type="button" class="iconbtn sm danger" data-act="del" aria-label="작업 삭제">' + MS.icon('close') + '</button>' +
-          '</div>';
-      }).join('');
-    }
-    var todayFocusAll = state.sessions.filter(function (s) { return s.date === t && s.phase === 'focus'; });
-    $('#fcTaskTotal').textContent = '오늘 ' + minsOf(todayFocusAll) + '분';
-  }
-  function renderStats() {
-    var days = [];
-    var now = new Date();
-    for (var i = 6; i >= 0; i--) {
-      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      var ds = MS.toDateStr(d);
-      var mins = minsOf(state.sessions.filter(function (s) { return s.date === ds && s.phase === 'focus'; }));
-      days.push({ date: ds, d: d, mins: mins, today: i === 0 });
-    }
-    var max = Math.max.apply(null, days.map(function (x) { return x.mins; }).concat([30]));
-    $('#fcChart').innerHTML = days.map(function (x) {
-      var h = Math.max(4, Math.round((x.mins / max) * 100));
-      var label = x.today ? '오늘' : MS.weekdayKo(x.d);
-      return '<div class="fc-day' + (x.today ? ' today' : '') + (x.mins ? ' has' : '') + '" title="' + x.date + ' · ' + x.mins + '분">' +
-        '<span class="fc-day-val">' + (x.mins ? x.mins + '분' : '') + '</span>' +
-        '<div class="fc-day-bar" style="height:' + h + '%"></div>' +
-        '<span class="fc-day-label">' + label + '</span></div>';
-    }).join('');
-    var today = days[6].mins, week = days.reduce(function (a, x) { return a + x.mins; }, 0);
-    $('#fcTodayTotal').textContent = today + '분';
-    $('#fcWeekTotal').textContent = week + '분';
-    var t = MS.todayStr();
-    var log = state.sessions.filter(function (s) { return s.date === t; }).sort(function (a, b) { return b.endedAt - a.endedAt; });
-    var host = $('#fcTodayLog');
-    if (!log.length) {
-      host.innerHTML = '<div class="empty" style="padding:14px 8px">' + MS.icon('clock') + '<span>오늘 완료한 세션이 아직 없어요.</span></div>';
-    } else {
-      host.innerHTML = log.slice(0, 12).map(function (s) {
-        var tm = new Date(s.endedAt);
-        return '<div class="fc-log-row"><span class="dot' + (s.phase !== 'focus' ? ' break' : '') + '"></span><b>' +
-          esc(s.phase === 'focus' ? (s.taskTitle || '집중') : PHASES[s.phase].label) + '</b><time>' + MS.pad2(tm.getHours()) + ':' + MS.pad2(tm.getMinutes()) + ' · ' + s.minutes + '분</time></div>';
-      }).join('');
-    }
-  }
-  function renderAll() {
-    if (!rt.totalMs) { rt.totalMs = phaseMinutes(state.phase); rt.remainingMs = rt.totalMs; }
-    renderSettingsInputs(); renderPhaseUI(); renderTimer(); renderTasks(); renderStats();
-  }
-
-  /* ---------- timer control ---------- */
-  function setPhase(phase, opts) {
-    if (!PHASES[phase]) return;
-    if (rt.running) pauseTimer(true);
-    state.phase = phase;
-    rt.totalMs = phaseMinutes(phase);
-    rt.remainingMs = rt.totalMs;
-    save();
-    renderPhaseUI(); renderTimer();
-    if (!opts || !opts.silent) MS.toast(PHASES[phase].label + ' ' + state.settings[phase] + '분으로 맞췄어요');
-  }
-  function startTimer(forceOverlay) {
-    if (rt.running) return;
-    if (rt.remainingMs <= 0) { rt.totalMs = phaseMinutes(state.phase); rt.remainingMs = rt.totalMs; }
-    rt.running = true;
-    rt.endsAt = Date.now() + rt.remainingMs;
-    clearInterval(rt.tickId);
-    rt.tickId = setInterval(tick, 250);
-    startNoise();
-    if (state.phase === 'focus') { requestWakeLock(); if (state.settings.dnd || forceOverlay) showDnd(); }
-    else hideDnd();
-    renderTimer();
-  }
-  function pauseTimer(silent) {
-    if (!rt.running) return;
-    rt.running = false;
-    clearInterval(rt.tickId); rt.tickId = null;
-    rt.remainingMs = Math.max(0, rt.endsAt - Date.now());
-    stopNoise(); releaseWakeLock();
-    renderTimer();
-    if (!silent) MS.toast('일시정지 · ' + fmtClock(rt.remainingMs));
-  }
-  function tick() {
-    if (!rt.running) return;
-    rt.remainingMs = Math.max(0, rt.endsAt - Date.now());
-    if (rt.remainingMs <= 0) { completePhase(); return; }
-    renderTimer();
-  }
-  function logSession(phase) {
-    var task = activeTask();
-    var mins = Math.round(state.settings[phase]);
-    state.sessions.push({
-      id: MS.uid('s'), taskId: phase === 'focus' && task ? task.id : null,
-      taskTitle: phase === 'focus' && task ? task.title : '', phase: phase, minutes: mins,
-      startedAt: rt.endsAt - phaseMinutes(phase), endedAt: Date.now(), date: MS.todayStr()
-    });
-    if (state.sessions.length > 900) state.sessions = state.sessions.slice(-900);
-  }
-  function nextPhaseAfter(p) {
-    if (p === 'focus') return state.cycleCount >= state.settings.rounds ? 'long' : 'short';
-    return 'focus';
-  }
-  function completePhase() {
-    var finished = state.phase;
-    rt.running = false; clearInterval(rt.tickId); rt.tickId = null;
-    rt.remainingMs = 0;
-    stopNoise(); releaseWakeLock(); beep();
-    logSession(finished);
-    if (finished === 'focus') state.cycleCount = Math.min(state.cycleCount + 1, state.settings.rounds + 1);
-    var next = nextPhaseAfter(finished);
-    if (finished === 'long') state.cycleCount = 0;
-    state.phase = next;
-    rt.totalMs = phaseMinutes(next); rt.remainingMs = rt.totalMs;
-    save();
-    renderPhaseUI(); renderTimer(); renderTasks(); renderStats();
-    hideDnd();
-    if (finished === 'focus') MS.toast('집중 완료! ' + state.settings.focus + '분을 기록했어요 · ' + PHASES[next].label + ' ' + state.settings[next] + '분');
-    else MS.toast(PHASES[finished].label + ' 끝 · 다시 집중할 시간이에요');
-    if (state.settings.auto) {
-      setTimeout(function () { if (!rt.running && document.body.getAttribute('data-module') === 'focus') startTimer(); }, 900);
-    }
-  }
-  function skipPhase() {
-    if (rt.running) pauseTimer(true);
-    var cur = state.phase;
-    var next = cur === 'focus' ? 'short' : 'focus';
-    if (cur === 'long') state.cycleCount = 0;
-    state.phase = next; rt.totalMs = phaseMinutes(next); rt.remainingMs = rt.totalMs;
-    save(); renderPhaseUI(); renderTimer(); hideDnd();
-    MS.toast(PHASES[cur].label + '를 건너뛰고 ' + PHASES[next] + '(으)로 갔어요');
-  }
-  function resetTimer() {
-    if (rt.running) pauseTimer(true);
-    rt.totalMs = phaseMinutes(state.phase); rt.remainingMs = rt.totalMs;
-    renderTimer();
-    MS.toast('타이머를 처음으로 되돌렸어요');
-  }
-
-  /* ---------- DND overlay ---------- */
-  function showDnd() {
-    rt.dndOn = true;
-    $('#dndOverlay').hidden = false;
-    renderTimer();
-  }
-  function hideDnd() {
-    rt.dndOn = false;
-    $('#dndOverlay').hidden = true;
-  }
-
-  /* ---------- tasks ---------- */
-  function addTask(title) {
-    var t = title.trim();
-    if (!t) return false;
-    state.tasks.unshift({ id: MS.uid('t'), title: t.slice(0, 80), done: false, createdAt: Date.now(), doneAt: null });
-    if (!state.activeTaskId) state.activeTaskId = state.tasks[0].id;
-    save(); renderTasks(); renderPhaseUI(); renderTimer();
-    MS.toast('작업을 추가했어요');
-    return true;
-  }
-
-  /* ---------- init ---------- */
-  function init() {
-    load();
-    rt.totalMs = phaseMinutes(state.phase); rt.remainingMs = rt.totalMs;
-
-    $('#fcStart').addEventListener('click', function () { if (rt.running) pauseTimer(); else startTimer(); });
-    $('#fcReset').addEventListener('click', resetTimer);
-    $('#fcSkip').addEventListener('click', skipPhase);
-    $('#fcPhaseSeg').addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-phase]');
-      if (!b) return;
-      setPhase(b.getAttribute('data-phase'));
-    });
-    $('#fcDndQuick').addEventListener('click', function () {
-      if (rt.running) { showDnd(); return; }
-      if (state.phase !== 'focus') setPhase('focus', { silent: true });
-      showDnd();
-      if (!rt.running) startTimer(true);
-      MS.toast('방해금지 집중 모드로 시작했어요');
-    });
-    $('#fcTaskForm').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var inp = $('#fcTaskInput');
-      if (addTask(inp.value)) { inp.value = ''; inp.focus(); }
-      else MS.toast('할 일을 입력해 주세요', 'err');
-    });
-    $('#fcTasks').addEventListener('click', function (e) {
-      var row = e.target.closest('.fc-task-row'); if (!row) return;
-      var id = row.getAttribute('data-id');
-      var task = state.tasks.filter(function (t) { return t.id === id; })[0]; if (!task) return;
-      var actBtn = e.target.closest('[data-act]');
-      var act = actBtn ? actBtn.getAttribute('data-act') : 'pick';
-      if (act === 'done') {
-        task.done = !task.done; task.doneAt = task.done ? Date.now() : null;
-        save(); renderTasks();
-        MS.toast(task.done ? '작업을 완료로 표시했어요' : '완료를 해제했어요');
-      } else if (act === 'del') {
-        state.tasks = state.tasks.filter(function (t) { return t.id !== id; });
-        if (state.activeTaskId === id) state.activeTaskId = state.tasks.length ? state.tasks[0].id : null;
-        save(); renderTasks(); renderPhaseUI(); renderTimer();
-        MS.toast('작업을 지웠어요');
-      } else {
-        state.activeTaskId = state.activeTaskId === id ? null : id;
-        save(); renderTasks(); renderPhaseUI(); renderTimer();
-        if (state.activeTaskId) MS.toast('‘' + task.title + '’ 작업에 세션을 묶어요');
-      }
-    });
-    $$('.fc-presets .chip').forEach(function (c) {
-      c.addEventListener('click', function () {
-        var p = c.getAttribute('data-preset').split(',').map(Number);
-        state.settings.focus = p[0]; state.settings.short = p[1]; state.settings.long = p[2]; state.settings.rounds = p[3];
-        if (rt.running) pauseTimer(true);
-        rt.totalMs = phaseMinutes(state.phase); rt.remainingMs = rt.totalMs;
-        save(); renderAll();
-        MS.toast('사이클 프리셋 ' + p[0] + '/' + p[1] + '/' + p[2] + '을 적용했어요');
-      });
-    });
-    $('#fcApplySet').addEventListener('click', function () {
-      var f = MS.clamp(MS.num($('#fcSetFocus').value, 25), 1, 180);
-      var s = MS.clamp(MS.num($('#fcSetShort').value, 5), 1, 60);
-      var l = MS.clamp(MS.num($('#fcSetLong').value, 15), 1, 90);
-      var r = MS.clamp(MS.num($('#fcSetRounds').value, 4), 2, 8);
-      state.settings.focus = Math.round(f); state.settings.short = Math.round(s);
-      state.settings.long = Math.round(l); state.settings.rounds = Math.round(r);
-      if (rt.running) pauseTimer(true);
-      if (state.cycleCount > state.settings.rounds) state.cycleCount = 0;
-      rt.totalMs = phaseMinutes(state.phase); rt.remainingMs = rt.totalMs;
-      save(); renderAll();
-      MS.toast('사이클 설정을 적용했어요 · 집중 ' + state.settings.focus + '분');
-    });
-    $('#fcAuto').addEventListener('change', function () { state.settings.auto = this.checked; save(); MS.toast(this.checked ? '다음 단계를 자동으로 시작해요' : '자동 시작을 껐어요'); });
-    $('#fcDnd').addEventListener('change', function () { state.settings.dnd = this.checked; save(); MS.toast(this.checked ? '방해금지 집중 모드를 켰어요' : '방해금지 집중 모드를 껐어요'); });
-    $('#fcNoise').addEventListener('change', function () {
-      state.settings.noise = this.value; save();
-      if (rt.running) startNoise();
-      MS.toast(this.value === 'none' ? '배경음을 껐어요' : '배경음: ' + this.options[this.selectedIndex].text);
-    });
-    $('#fcVol').addEventListener('input', function () { state.settings.volume = Number(this.value) || 0; if (rt.running && noiseGain) { try { noiseGain.gain.value = (state.settings.volume / 100) * 0.16; } catch (e) {} } });
-    $('#fcVol').addEventListener('change', function () { save(); });
-    $('#fcMuteBtn').addEventListener('click', function () {
-      state.settings.sound = !state.settings.sound;
-      save(); renderSettingsInputs();
-      if (!state.settings.sound) stopNoise(); else if (rt.running) startNoise();
-      MS.toast(state.settings.sound ? '소리를 켰어요' : '음소거했어요');
-    });
-    $('#dndToggle').addEventListener('click', function () { if (rt.running) pauseTimer(); else startTimer(); });
-    $('#dndExit').addEventListener('click', function () { hideDnd(); MS.toast('집중 모드에서 나왔어요 · 타이머는 계속 돼요'); });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !$('#dndOverlay').hidden) hideDnd();
-    });
-    renderAll();
-  }
-
-  MS.register({
-    id: 'focus',
-    init: init,
-    show: function () { renderTasks(); renderStats(); renderPhaseUI(); renderTimer(); },
-    commands: [
-      { group: '포커스', label: '타이머 시작 / 일시정지', keywords: 'focus start pause 타이머', icon: 'play', run: function () { if (rt.running) pauseTimer(); else startTimer(); } },
-      { group: '포커스', label: '타이머 리셋', keywords: 'reset 리셋', icon: 'reset', run: resetTimer },
-      { group: '포커스', label: '방해금지 집중 모드 켜기', keywords: 'dnd 집중', icon: 'expand', run: function () { if (!rt.running) startTimer(); if (state.phase === 'focus') showDnd(); } }
-    ],
-    exportData: function () { return { tasks: state.tasks, sessions: state.sessions, activeTaskId: state.activeTaskId, settings: state.settings, cycleCount: state.cycleCount, phase: state.phase }; },
-    importData: function (d) {
-      if (!d || typeof d !== 'object') return false;
-      stopNoise(); if (rt.running) { rt.running = false; clearInterval(rt.tickId); }
-      MS.store.remove(KEY); load();
-      if (Array.isArray(d.tasks)) state.tasks = d.tasks;
-      if (Array.isArray(d.sessions)) state.sessions = d.sessions;
-      state.activeTaskId = d.activeTaskId || null;
-      if (d.settings) state.settings = Object.assign(state.settings, d.settings);
-      state.cycleCount = Number(d.cycleCount) || 0;
-      state.phase = PHASES[d.phase] ? d.phase : 'focus';
-      rt.totalMs = phaseMinutes(state.phase); rt.remainingMs = rt.totalMs;
-      save(); renderAll();
-      return true;
-    },
-    count: function () { return state.sessions.length; }
-  });
-})();
+/* 화면 */
+HEAD.focus = () => '<button class="ib" data-a="fcset" aria-label="타이머 설정">' + ic('more') + '</button>';
+const ring = (cls, inner) => '<div class="ring ' + cls + '"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" class="bg"/><circle cx="60" cy="60" r="54" pathLength="100" class="fg fcr" style="stroke-dashoffset:' + (100 - (R0().sw ? 0 : leftMs() / R0().total * 100)) + '" transform="rotate(-90 60 60)"/><path d="M60 1v10" class="mer"/></svg><div>' + inner + '</div></div>';
+const tDone = id => db.focus.sessions.filter(s => s.taskId === id && s.phase === 'focus');
+const tRow = t => { const S = tDone(t.id), m = sum(S, s => s.minutes), late = t.due && t.due < TD() && !t.done; return '<div class="trow' + (t.done ? ' done' : '') + '" aria-current="' + (t.id === db.focus.activeTaskId) + '"><button class="ck" data-a="tick" data-v="' + t.id + '" aria-label="끝냄" aria-pressed="' + t.done + '">' + ic('check') + '</button><button class="tb0" data-a="task" data-v="' + t.id + '"><b>' + esc(t.title) + '</b>' + (t.due || m || t.est ? '<small>' + [t.due && '<span class="' + (late ? 'bad' : '') + '">' + dayName(t.due) + '까지</span>', t.est ? S.length + '/' + t.est + '번' : '', m ? dur(m) : ''].filter(Boolean).join(' · ') + '</small>' : '') + '</button>' + (t.done ? '' : '<button class="ib" data-a="tpick" data-v="' + t.id + '" aria-pressed="' + (t.id === db.focus.activeTaskId) + '" aria-label="이 일에 집중">' + ic('focus') + '</button>') + '</div>'; };
+let fcSpan = 'week';
+V.focus = () => {
+  const o = db.focus, S = o.settings, now = tasksNow(), later = o.tasks.filter(t => !t.done && t.due > TD()).sort((a, b) => a.due.localeCompare(b.due)), dn = doneToday(), t = aTask(), T = focusOn(TD());
+  return '<div class="fgrid"><section class="card ftimer">' + seg('fph', [['focus', '집중'], ['short', '휴식'], ['long', '긴 휴식'], ['sw', '재기']], R0().sw ? 'sw' : o.phase, 'sm') + ring('big p-' + o.phase, '<b class="fct">' + fcTime() + '</b><button data-a="tsel">' + (o.phase === 'focus' ? (t && !t.done ? esc(t.title) : '할 일 고르기') : '쉬는 중') + '</button>' + (R0().sw ? '' : '<span class="dots">' + range(S.rounds, i => '<i class="' + (i < o.cycleCount ? 'on' : '') + '"></i>').join('') + '</span>')) + '<div class="btns c"><button class="btn pri lg fcb" data-a="fcgo">' + (running() ? ic('pause') + '<span>멈춤</span>' : ic('play') + '<span>' + (begun() ? '이어서' : '시작') + '</span>') + '</button><button class="btn lg fcx" data-a="fcend"' + (begun() ? '' : ' hidden') + '>끝내기</button>' + (R0().sw ? '' : '<button class="btn lg" data-a="fcskip" aria-label="다음으로">' + ic('skip') + '</button>') + '<button class="btn lg" data-a="zen" aria-label="크게 보기">' + ic('expand') + '</button></div><label class="nz">' + ic('sound') + '<select data-ch="noise" aria-label="배경 소리">' + NOISE.map(n => '<option value="' + n[0] + '"' + (S.noise === n[0] ? ' selected' : '') + '>' + n[1] + '</option>').join('') + '</select><input type="range" min="0" max="100" value="' + S.volume + '" data-in="nvol" data-ch="nvol" aria-label="소리 크기"></label></section>' +
+    '<section class="card"><h2>할 일<span>' + (now.length ? now.length + '개' : '') + '</span></h2><form class="addrow" data-f="tadd" autocomplete="off"><input id="tN" maxlength="120" placeholder="할 일 · 금요일까지 이력서"><button class="btn" aria-label="추가">' + ic('plus') + '</button></form><div class="tlist">' + (now.map(tRow).join('') || (dn.length || later.length ? '' : '<p class="nil">할 일을 적고 ' + ic('focus') + '를 누르면 그 일에 시간이 쌓여요</p>')) + dn.map(tRow).join('') + '</div>' + (later.length ? '<details class="more"' + (now.length ? '' : ' open') + '><summary>다가오는 일 ' + later.length + '</summary><div class="tlist">' + later.map(tRow).join('') + '</div></details>' : '') + (o.tasks.filter(x => x.done).length > dn.length ? '<button class="lk" data-a="tdone">끝낸 일 모두 보기</button>' : '') + '</section></div>' +
+    '<section class="card fstat"><h2>기록<span>' + seg('fspan', [['week', '7일'], ['month', '30일'], ['all', '전체']], fcSpan, 'sm') + '</span></h2>' + fcStats(T) + '</section>';
+};
+PICK.fspan = v => { fcSpan = v; render(); };
+const fcStreak = () => { let n = 0, k = TD(); if (!focusOn(k)) k = addD(k, -1); while (focusOn(k)) { n++; k = addD(k, -1); } return n; };
+function fcStats(T) {
+  const n = { week: 7, month: 30, all: 99999 }[fcSpan], from = addD(TD(), 1 - n), S = db.focus.sessions.filter(s => s.phase === 'focus' && (n > 9999 || s.date >= from)), G = db.focus.settings.goal, byT = by(S, s => s.taskTitle || '그냥 집중'), top = Object.entries(byT).map(([k, v]) => [k, sum(v, s => s.minutes)]).sort((a, b) => b[1] - a[1]).slice(0, 5), hr = range(24, h => sum(S.filter(s => new Date(s.startedAt || s.endedAt).getHours() === h), s => s.minutes)), bh = hr.indexOf(Math.max(...hr)), days = Math.max(1, new Set(S.map(s => s.date)).size), tot = sum(S, s => s.minutes);
+  if (!db.focus.sessions.some(s => s.phase === 'focus')) return '<p class="nil">첫 집중을 마치면 여기에 쌓여요</p>';
+  const last = range(fcSpan === 'week' ? 7 : 30, i => addD(TD(), i - (fcSpan === 'week' ? 6 : 29))), mx = Math.max(30, G, ...last.map(focusOn));
+  const grass = () => { const st0 = addD(mon(TD()), -7 * 25); return '<div class="grassw endx" data-keepx="fg"><div class="grass">' + range(26 * 7, i => { const k = addD(st0, i), m = k > TD() ? -1 : focusOn(k); return '<i class="' + (m < 0 ? 'z' : 'g' + (m ? Math.min(4, 1 + Math.floor(m / 45)) : 0)) + '" title="' + md(k) + ' ' + Math.max(0, m) + '분"></i>'; }).join('') + '</div></div>'; };
+  return '<div class="stats"><div><span>오늘</span><b>' + dur(T) + '</b>' + (G ? '<em class="bar"><i style="width:' + Math.min(100, T / G * 100) + '%"></i></em>' : '') + '</div><div><span>합계</span><b>' + dur(tot) + '</b></div><div><span>한 날 평균</span><b>' + dur(tot / days) + '</b></div><div><span>이어진 날</span><b>' + fcStreak() + '일</b></div></div>' + (fcSpan === 'all' ? grass() : '<div class="bars" style="--n:' + last.length + '">' + (G ? '<u style="bottom:' + G / mx * 100 + '%"></u>' : '') + last.map((k, i) => '<div title="' + md(k) + ' ' + focusOn(k) + '분"><i class="' + (k === TD() ? 'on' : '') + '" style="height:' + focusOn(k) / mx * 100 + '%"></i>' + (last.length < 10 || i % 7 === 1 ? '<span>' + (last.length < 10 ? WD[dt(k).getDay()] : +k.slice(8)) + '</span>' : '<span></span>') + '</div>').join('') + '</div>') +
+    '<div class="two"><div>' + top.map(([k, m]) => '<div class="hb"><span>' + esc(k) + '</span><b>' + dur(m) + '</b><em class="bar"><i style="width:' + m / top[0][1] * 100 + '%"></i></em></div>').join('') + '</div><div>' + (tot ? '<p class="say">' + (bh < 12 ? '오전 ' : '오후 ') + (bh % 12 || 12) + '시쯤 가장 잘 집중해요</p><div class="bars mini" style="--n:24">' + hr.map((m, h) => '<div title="' + h + '시 ' + Math.round(m) + '분"><i class="' + (h === bh ? 'on' : '') + '" style="height:' + m / Math.max(1, ...hr) * 100 + '%"></i><span>' + (h % 6 ? '' : h) + '</span></div>').join('') + '</div>' : '') + '</div></div>';
+}
+CH.noise = v => { db.focus.settings.noise = v; save('focus'); noiseGo(); }; IN.nvol = v => { db.focus.settings.volume = +v; const g = nz.find(n => n.gain && nz.indexOf(n) === nz.length - 1); if (g) g.gain.value = v / 100 * (db.focus.settings.noise === 'white' ? .1 : .22); }; CH.nvol = () => save('focus');
+FM.tadd = () => { const v = inp('tN'); if (!v) return; const m = /(.*?)까지\s+(.+)/.exec(v), da = readDate(m ? m[1] : v); let t = v, d = ''; if (da && (m || /내일|모레|요일|\d월|\/|일\s/.test(da.src))) { d = da.d; t = tidy((m ? v.replace(/까지/, '') : v).replace(da.src, ' ')) || v; } const x = addTask(t, d); if (!aTask() || aTask().done) db.focus.activeTaskId = x.id; save('focus'); render(); $('#tN').focus(); };
+A.tick = id => { const t = task(id); t.done = !t.done; t.doneAt = t.done ? Date.now() : null; if (t.done) { buzz(12); if (db.focus.activeTaskId === id) { const n = tasksNow()[0]; db.focus.activeTaskId = n ? n.id : null; } } save('focus'); render(); };
+A.tpick = id => { db.focus.activeTaskId = db.focus.activeTaskId === id ? null : id; save('focus'); render(); };
+A.tsel = () => { const L = tasksNow(); if (!L.length) { const i = $('#tN'); if (i) i.focus(); return; } sheet('무엇에 집중할까요?', '<div class="list">' + L.map(t => '<button class="row" data-a="tsel2" data-v="' + t.id + '"><span class="rb"><b>' + esc(t.title) + '</b></span>' + (t.id === db.focus.activeTaskId ? ic('check') : '') + '</button>').join('') + '</div>'); };
+A.tsel2 = id => { db.focus.activeTaskId = id; save('focus'); closeSheet(); render(); };
+A.task = id => { const t = task(id), m = sum(tDone(id), s => s.minutes); sheet('할 일', '<form data-f="task"><input type="hidden" id="tkI" value="' + id + '"><input class="in" id="tkT" value="' + esc(t.title) + '" maxlength="120"><h3>언제까지</h3>' + seg('tkd', [['', '없음'], [TD(), '오늘'], [addD(TD(), 1), '내일'], [addD(mon(TD()), 6), '일요일']], t.due) + '<input class="in" type="date" id="tkD" value="' + t.due + '"><h3>몇 번 집중할까요</h3>' + seg('tke', range(7, i => [i, i || '안 정함']), t.est) + (m ? '<p class="hint l">지금까지 ' + dur(m) + '</p>' : '') + '<div class="btns"><button type="button" class="btn bad" data-a="tdel" data-v="' + id + '">지우기</button><button type="button" class="btn" data-a="tcal" data-v="' + id + '">일정에 넣기</button><button class="btn pri">저장</button></div></form>'); };
+PICK.tkd = v => { $('#tkD').value = v; };
+FM.task = () => { const t = task(inp('tkI')); if (!t) return closeSheet(); t.title = inp('tkT') || t.title; t.due = inp('tkD'); t.est = +picked('tke') || 0; save('focus'); closeSheet(); render(); };
+A.tdel = id => { closeSheet(); withUndo('focus', () => { db.focus.tasks = db.focus.tasks.filter(t => t.id !== id); if (db.focus.activeTaskId === id) db.focus.activeTaskId = null; }, '지웠어요'); };
+A.tcal = id => { const t = task(id); closeSheet(); A.evnew(t.due || TD(), '', { title: t.title }); };
+A.tdone = () => sheet('끝낸 일', '<div class="tlist">' + db.focus.tasks.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 200).map(t => '<div class="trow done"><button class="ck" data-a="tick2" data-v="' + t.id + '" aria-pressed="true" aria-label="되돌리기">' + ic('check') + '</button><span class="tb0"><b>' + esc(t.title) + '</b><small>' + (t.doneAt ? dayName(key(new Date(t.doneAt))) : '') + '</small></span></div>').join('') + '</div><button class="btn wide" data-a="tclr">끝낸 일 비우기</button>');
+A.tick2 = id => { A.tick(id); A.tdone(); }; A.tclr = () => { closeSheet(); withUndo('focus', () => { db.focus.tasks = db.focus.tasks.filter(t => !t.done); }, '끝낸 일을 비웠어요'); };
+A.fcset = () => { const s = db.focus.settings, f = (id, n, v, u) => '<label class="fld"><span>' + n + '</span><span class="un"><input type="number" inputmode="numeric" id="' + id + '" value="' + v + '" min="1"><em>' + u + '</em></span></label>', nt = 'Notification' in window ? Notification.permission : ''; sheet('타이머 설정', '<form data-f="fcset">' + seg('fpre', [['25,5,15,4', '25 · 5'], ['50,10,20,3', '50 · 10'], ['15,3,10,4', '15 · 3'], ['90,20,30,2', '90 · 20']], [s.focus, s.short, s.long, s.rounds].join()) + '<div class="g2 mt">' + f('fsF', '집중', s.focus, '분') + f('fsS', '휴식', s.short, '분') + f('fsL', '긴 휴식', s.long, '분') + f('fsR', '긴 휴식까지', s.rounds, '번') + f('fsG', '하루 목표', s.goal, '분') + '</div>' + sw('fsA', '끝나면 다음도 바로 시작', s.auto) + sw('fsD', '시작하면 화면 가득 보기', s.dnd) + sw('fsB', '끝날 때 소리', s.sound) + (nt === 'default' ? '<button type="button" class="btn wide" data-a="noti">다른 앱을 볼 때도 알려 주기</button>' : '') + '<button class="btn pri wide">저장</button></form>'); };
+PICK.fpre = v => { v.split(',').forEach((x, i) => $(['#fsF', '#fsS', '#fsL', '#fsR'][i]).value = x); };
+FM.fcset = () => { const s = db.focus.settings; s.focus = clamp(num(inp('fsF'), 25), 1, 180); s.short = clamp(num(inp('fsS'), 5), 1, 60); s.long = clamp(num(inp('fsL'), 15), 1, 90); s.rounds = clamp(num(inp('fsR'), 4), 2, 8); s.goal = clamp(num(inp('fsG')), 0, 900); s.auto = on('fsA'); s.dnd = on('fsD'); s.sound = on('fsB'); if (!begun() && !R0().sw) fcSet(db.focus.phase); save('focus'); closeSheet(); render(); };
+A.noti = () => Notification.requestPermission().then(p => { toast(p === 'granted' ? '알림을 켰어요' : '알림이 꺼져 있어요'); });
+/* 화면 가득 */
+A.zen = () => { openFull('<div class="rbar"><button class="ib" data-a="fullx" aria-label="작게 보기">' + ic('x') + '</button></div><div class="zin"><p>' + esc(db.focus.phase === 'focus' ? (aTask() ? aTask().title : '집중') : PH[db.focus.phase]) + '</p><b class="fct">' + fcTime() + '</b><em class="zbar"><svg viewBox="0 0 100 2" preserveAspectRatio="none"><path d="M0 1h100" pathLength="100" class="fcr" style="stroke-dashoffset:' + (100 - (R0().sw ? 0 : leftMs() / R0().total * 100)) + '"/></svg></em><div class="btns c"><button class="btn pri lg fcb" data-a="fcgo"></button><button class="btn lg fcx" data-a="fcend">끝내기</button></div><form data-f="idea" autocomplete="off"><input id="idI" maxlength="200" placeholder="딴생각은 여기 적어 두고 다시 집중"></form></div>', 'zen', () => render()); lastT = ''; fcPaint(); };
+FM.idea = () => { const v = inp('idI'); if (!v) return; let n = db.notes.notes.find(x => x.title === '떠오른 생각'); if (!n) n = newNote({ title: '떠오른 생각' }); n.body = '- [ ] ' + v + (n.body ? '\n' + n.body : ''); n.updatedAt = Date.now(); save('notes'); $('#idI').value = ''; toast('노트에 적어 뒀어요'); };

@@ -1,427 +1,105 @@
-/* Meridian Suite v2 — 03 Calendar */
-(function () {
-  'use strict';
-  var MS = window.MS;
-  var $ = MS.$, $$ = MS.$$, esc = MS.esc;
+/* 캘린더 */
+FIX.ev = e => ({ id: e.id || uid('ev'), title: String(e.title || '일정'), date: String(e.date), endDate: e.endDate && e.endDate > e.date ? String(e.endDate) : '', allDay: !!e.allDay, start: normHM(e.start) || '09:00', end: normHM(e.end) || '10:00', category: ECATS[e.category] ? e.category : 'other', important: !!e.important, repeat: RPT[e.repeat] ? e.repeat : 'none', repeatUntil: e.repeatUntil ? String(e.repeatUntil) : '', memo: String(e.memo || ''), wd: arr(e.wd).map(Number).filter(n => n >= 0 && n < 7), every: +e.every === 2 ? 2 : 1, ex: arr(e.ex), lunar: !!e.lunar });
+FIX.calendar = o => { o.events = arr(o.events).filter(e => e && e.id && /^\d{4}-\d\d-\d\d$/.test(e.date)).map(FIX.ev); o.ddays = arr(o.ddays).filter(d => d && d.day).map(d => ({ id: d.id || uid('dd'), title: String(d.title || '기념일'), day: String(d.day), type: d.type || 'to' })); return o; };
+let cv = { view: 'month', ym: TD().slice(0, 7), pick: TD() };
+const calPick = k => { cv.pick = k; cv.ym = k.slice(0, 7); }, ev = id => db.calendar.events.find(e => e.id === id);
+function startsOn(e, k) {
+  if (k < e.date || e.repeatUntil && k > e.repeatUntil || e.ex.includes(k)) return false; if (e.repeat === 'none') return k === e.date; if (e.repeat === 'daily') return true;
+  if (e.repeat === 'weekly') return (e.wd.length ? e.wd.includes(dt(k).getDay()) : dt(k).getDay() === dt(e.date).getDay()) && (e.every < 2 || Math.round(gap(mon(e.date), mon(k)) / 7) % 2 === 0);
+  const d = +e.date.slice(8), last = dim(k.slice(0, 7)), same = +k.slice(8) === Math.min(d, last); if (e.repeat === 'monthly') return same;
+  if (e.lunar) { const a = lunar(e.date), b = lunar(k); return !!a && !!b && a.m === b.m && !b.leap && (a.d === b.d || a.d === 30 && b.d === 29 && lunar(addD(k, 1)).d === 1); }
+  return e.date.slice(5, 7) === k.slice(5, 7) && same;
+}
+const spanOf = e => e.endDate ? Math.min(90, gap(e.date, e.endDate)) : 0;
+const occStart = (e, k) => { const n = spanOf(e); for (let i = 0; i <= n; i++) { const s = addD(k, -i); if (startsOn(e, s)) return s; } return ''; };
+const evSort = (a, b) => (b.e.allDay - a.e.allDay) || spanOf(b.e) - spanOf(a.e) || a.e.start.localeCompare(b.e.start) || b.e.important - a.e.important;
+const eventsOn = k => db.calendar.events.map(e => ({ e, s: occStart(e, k) })).filter(x => x.s).sort(evSort);
+function nextOcc(e, from) { const f = from || TD(); if (e.repeat === 'none') return e.date >= f || (e.endDate || '') >= f ? e.date : ''; let k = e.date > f ? e.date : f; for (let i = 0; i < 400; i++, k = addD(k, 1)) if (startsOn(e, k)) return k; return ''; }
+const evTime = e => e.allDay ? '' : ko(e.start);
+const evRow = (x, k) => { const e = x.e; return '<button class="erow c-' + e.category + '" data-a="ev" data-v="' + e.id + '/' + x.s + '"><time>' + (e.allDay || x.s !== k ? '종일' : e.start) + '</time><span class="rb"><b>' + (e.important ? '<i class="imp">중요</i>' : '') + esc(e.title) + '</b>' + (e.memo || e.repeat !== 'none' || e.endDate ? '<small>' + [!e.allDay && e.end > e.start ? '~ ' + e.end : '', e.endDate ? md(x.s) + '부터 ' + md(addD(x.s, spanOf(e))) : '', e.repeat !== 'none' ? (e.every > 1 ? '2주마다' : rptText(e)) : '', esc(e.memo.split('\n')[0])].filter(Boolean).join(' · ') + '</small>' : '') + '</span></button>'; };
+const LAY = [['task', '할 일'], ['spend', '쓴 돈'], ['focus', '집중'], ['mood', '기분'], ['lunar', '음력']], lay = () => arr(db.set.layers);
+function dayMark(k) { const L = lay(), o = []; if (L.includes('task')) { const n = db.focus.tasks.filter(t => t.due === k && !t.done).length; if (n) o.push('<i class="lt">할 일 ' + n + '</i>'); } if (L.includes('spend')) { const s = sum(db.ledger.tx.filter(t => t.date === k && t.type === 'expense'), t => t.amount); if (s) o.push('<i class="ls">−' + man(s) + '</i>'); } if (L.includes('focus')) { const f = focusOn(k); if (f) o.push('<i class="lf">' + (f >= 60 ? (f / 60).toFixed(1).replace('.0', '') + '시간' : Math.round(f) + '분') + '</i>'); } if (L.includes('mood')) { const m = db.mood.entries.filter(x => x.date === k); if (m.length) o.push('<i class="lm m' + Math.round(avg(m, x => x.score)) + '"></i>'); } return o.length ? '<div class="lay">' + o.join('') + '</div>' : ''; }
 
-  var KEY = 'calendar';
-  var CATS = {
-    work: '업무', personal: '개인', study: '공부', health: '건강', church: '교회', other: '기타'
-  };
-  var REPEATS = { none: '반복 안 함', daily: '매일', weekly: '매주', monthly: '매월', yearly: '매년' };
-  var state = { events: [], ddays: [] };
-  var ui = { view: 'month', cursor: new Date(), selected: MS.todayStr() };
-
-  function load() {
-    var d = MS.store.get(KEY, null);
-    if (d && typeof d === 'object') {
-      state.events = Array.isArray(d.events) ? d.events.filter(function (e) { return e && e.id && e.date; }).map(function (e) {
-        return {
-          id: e.id, title: String(e.title || '제목 없는 일정'), date: String(e.date),
-          endDate: e.endDate ? String(e.endDate) : '', allDay: !!e.allDay,
-          start: MS.normHM(e.start) || '09:00', end: MS.normHM(e.end) || '10:00',
-          category: CATS[e.category] ? e.category : 'other', important: !!e.important,
-          repeat: REPEATS[e.repeat] ? e.repeat : 'none', repeatUntil: e.repeatUntil ? String(e.repeatUntil) : '',
-          memo: String(e.memo || '')
-        };
-      }) : [];
-      state.ddays = Array.isArray(d.ddays) ? d.ddays.filter(function (x) { return x && x.day; }).map(function (x) {
-        return { id: x.id || MS.uid('dd'), title: String(x.title || '기념일'), day: String(x.day) };
-      }) : [];
-    }
-  }
-  function save() { MS.store.set(KEY, { events: state.events, ddays: state.ddays }); }
-
-  /* ---------- recurrence ---------- */
-  function occursOn(ev, ds) {
-    if (ev.date > ds) return false;
-    if (ev.repeatUntil && ds > ev.repeatUntil) return false;
-    if (ev.repeat === 'none') return ev.date === ds;
-    var a = MS.parseYMD(ev.date), b = MS.parseYMD(ds);
-    if (ev.repeat === 'daily') return true;
-    if (ev.repeat === 'weekly') return a.getDay() === b.getDay();
-    if (ev.repeat === 'monthly') return a.getDate() === b.getDate();
-    if (ev.repeat === 'yearly') return a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-    return false;
-  }
-  function eventsOnDate(ds) {
-    var list = [];
-    state.events.forEach(function (ev) {
-      if (occursOn(ev, ds)) list.push({ ev: ev, date: ds });
-    });
-    list.sort(function (a, b) {
-      if (a.ev.allDay !== b.ev.allDay) return a.ev.allDay ? -1 : 1;
-      if (a.ev.allDay && b.ev.allDay) return (a.ev.start > b.ev.start ? 1 : -1);
-      if (a.ev.start !== b.ev.start) return a.ev.start < b.ev.start ? -1 : 1;
-      if (a.ev.important !== b.ev.important) return a.ev.important ? -1 : 1;
-      return 0;
-    });
-    return list;
-  }
-  function getEvent(id) { return state.events.filter(function (e) { return e.id === id; })[0] || null; }
-
-  /* ---------- rendering helpers ---------- */
-  function shortDate(ds) {
-    var d = MS.parseYMD(ds);
-    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + MS.weekdayKo(d) + ')';
-  }
-  function evChip(item, withTime) {
-    var ev = item.ev;
-    var time = ev.allDay ? '종일' : ev.start;
-    return '<button type="button" class="cal-ev cat-' + ev.category + (ev.important ? ' imp' : '') + '" data-ev="' + ev.id + '" data-date="' + item.date + '" title="' + MS.escAttr(ev.title) + '">' +
-      (ev.important ? '<span class="star" aria-label="중요">★</span>' : '') +
-      (withTime && !ev.allDay ? '<span class="cal-ev-time">' + esc(time) + '</span>' : '') +
-      '<span class="cal-ev-t">' + esc(ev.title) + '</span></button>';
-  }
-
-  function renderMonth() {
-    var cur = ui.cursor;
-    var first = new Date(cur.getFullYear(), cur.getMonth(), 1);
-    var start = MS.addDays(first, -first.getDay());
-    var html = '<div class="cal-dow-row">' + ['일', '월', '화', '수', '목', '금', '토'].map(function (w, i) {
-      return '<div class="cal-dow' + (i === 0 ? ' sun' : '') + '">' + w + '</div>';
-    }).join('') + '</div><div class="cal-grid">';
-    var today = MS.todayStr();
-    for (var i = 0; i < 42; i++) {
-      var d = MS.addDays(start, i);
-      var ds = MS.toDateStr(d);
-      var items = eventsOnDate(ds);
-      var cls = 'cal-cell' + (d.getMonth() !== cur.getMonth() ? ' other' : '') + (d.getDay() === 0 ? ' sun' : '') + (ds === today ? ' today' : '') + (ds === ui.selected ? ' sel' : '');
-      html += '<div class="' + cls + '" data-date="' + ds + '" role="button" tabindex="0" aria-label="' + shortDate(ds) + ', 일정 ' + items.length + '개">';
-      html += '<span class="cal-cell-num">' + d.getDate() + '</span><div class="cal-cell-evs">';
-      items.slice(0, 2).forEach(function (it) { html += evChip(it, true); });
-      if (items.length > 2) html += '<span class="cal-more">+' + (items.length - 2) + '개 더</span>';
-      html += '</div></div>';
-    }
-    html += '</div>';
-    $('#calMonth').innerHTML = html;
-  }
-
-  function renderWeek() {
-    var cur = ui.cursor;
-    var start = MS.addDays(cur, -cur.getDay());
-    var today = MS.todayStr();
-    var html = '';
-    for (var i = 0; i < 7; i++) {
-      var d = MS.addDays(start, i), ds = MS.toDateStr(d);
-      var items = eventsOnDate(ds);
-      html += '<div class="cal-week-col' + (ds === today ? ' today' : '') + (ds === ui.selected ? ' sel' : '') + '" data-date="' + ds + '">' +
-        '<button type="button" class="cal-week-head" data-select="' + ds + '"><span>' + MS.weekdayKo(d) + '</span><b>' + d.getDate() + '</b></button>' +
-        '<div class="cal-week-evs">';
-      if (!items.length) html += '<div class="cal-week-empty">일정 없음</div>';
-      items.forEach(function (it) {
-        var ev = it.ev;
-        html += '<button type="button" class="cal-week-ev cat-' + ev.category + '" data-ev="' + ev.id + '" data-date="' + ds + '">' +
-          '<small>' + (ev.allDay ? '종일' : ev.start + (ev.end ? '–' + ev.end : '')) + (ev.important ? ' ★' : '') + '</small>' +
-          '<b>' + esc(ev.title) + '</b></button>';
-      });
-      html += '</div></div>';
-    }
-    var wk = $('#calWeek');
-    wk.innerHTML = html;
-    var on = wk.querySelector('.sel') || wk.querySelector('.today');
-    if (on && wk.scrollWidth > wk.clientWidth) wk.scrollLeft = on.offsetLeft - wk.offsetLeft - (wk.clientWidth - on.offsetWidth) / 2;
-  }
-
-  function renderAgenda() {
-    var cur = ui.cursor;
-    var y = cur.getFullYear(), m = cur.getMonth();
-    var lastDay = new Date(y, m + 1, 0).getDate();
-    var today = MS.todayStr();
-    var html = '';
-    for (var day = 1; day <= lastDay; day++) {
-      var d = new Date(y, m, day), ds = MS.toDateStr(d);
-      var items = eventsOnDate(ds);
-      if (!items.length) continue;
-      html += '<div class="cal-ag-day"><div class="cal-ag-date' + (ds === today ? ' today' : '') + '"><b>' + (m + 1) + '월 ' + day + '일</b><span>' + MS.weekdayKo(d) + '요일' + (ds === today ? ' · 오늘' : '') + '</span></div><div class="cal-ag-list">';
-      items.forEach(function (it) {
-        var ev = it.ev;
-        html += '<button type="button" class="cal-ag-row cat-' + ev.category + '" data-ev="' + ev.id + '" data-date="' + ds + '">' +
-          '<span class="cal-ag-time">' + (ev.allDay ? '종일' : esc(ev.start)) + '</span>' +
-          '<b>' + (ev.important ? '<span class="star">★</span> ' : '') + esc(ev.title) + '</b>' +
-          (ev.repeat !== 'none' ? '<small>' + REPEATS[ev.repeat] + '</small>' : '') +
-          (ev.memo ? '<small>' + esc(ev.memo) + '</small>' : '') + '</button>';
-      });
-      html += '</div></div>';
-    }
-    if (!html) html = '<div class="empty">' + MS.icon('calendar') + '<b>' + (m + 1) + '월에는 일정이 없어요</b>일정을 추가하거나 다른 달로 이동해 보세요.</div>';
-    $('#calAgenda').innerHTML = html;
-  }
-
-  function renderToday() {
-    var today = MS.todayStr();
-    var d = new Date();
-    $('#calTodayDate').textContent = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + MS.weekdayKo(d) + '요일';
-    var items = eventsOnDate(today);
-    var host = $('#calTodayList');
-    if (!items.length) {
-      host.innerHTML = '<div class="cal-empty-sm">오늘은 일정이 없어요. 여유로운 하루 보내세요.</div>';
-      return;
-    }
-    host.innerHTML = items.map(function (it) {
-      var ev = it.ev;
-      return '<button type="button" class="cal-today-row cat-' + ev.category + '" data-ev="' + ev.id + '" data-date="' + today + '">' +
-        '<time>' + (ev.allDay ? '종일' : esc(ev.start)) + '</time><b>' + esc(ev.title) + '</b>' + (ev.important ? '<span class="star">★</span>' : '') + '</button>';
-    }).join('');
-  }
-
-  function renderSelected() {
-    var ds = ui.selected || MS.todayStr();
-    var d = MS.parseYMD(ds);
-    $('#calSelTitle').textContent = shortDate(ds);
-    var items = eventsOnDate(ds);
-    var host = $('#calSelList');
-    if (!items.length) {
-      host.innerHTML = '<div class="cal-empty-sm">선택한 날에 일정이 없어요.<br>오른쪽 + 버튼으로 추가해 보세요.</div>';
-      return;
-    }
-    host.innerHTML = items.map(function (it) {
-      var ev = it.ev;
-      return '<button type="button" class="cal-today-row cat-' + ev.category + '" data-ev="' + ev.id + '" data-date="' + ds + '">' +
-        '<time>' + (ev.allDay ? '종일' : esc(ev.start)) + '</time><b>' + esc(ev.title) + '</b>' + (ev.important ? '<span class="star">★</span>' : '') + '</button>';
-    }).join('');
-  }
-
-  function renderDday() {
-    var today = MS.todayStr();
-    var host = $('#calDdayList');
-    if (!state.ddays.length) {
-      host.innerHTML = '<div class="cal-empty-sm">시험, 여행, 결제일처럼 챙길 날을 추가해 보세요. D-Day를 계산해 드려요.</div>';
-      return;
-    }
-    var sorted = state.ddays.slice().sort(function (a, b) {
-      var da = MS.diffDays(today, a.day), db = MS.diffDays(today, b.day);
-      if ((da >= 0) !== (db >= 0)) return da >= 0 ? -1 : 1;
-      return da >= 0 ? da - db : db - da;
-    });
-    host.innerHTML = sorted.map(function (x) {
-      var diff = MS.diffDays(today, x.day);
-      var cls = diff === 0 ? ' today' : diff > 0 && diff <= 7 ? ' soon' : diff < 0 ? ' past' : '';
-      var badge = diff === 0 ? 'D-DAY' : diff > 0 ? 'D-' + diff : 'D+' + (-diff);
-      var p = MS.parseYMD(x.day);
-      return '<div class="cal-dday-row' + cls + '"><span class="cal-dday-badge">' + badge + '</span><b>' + esc(x.title) + '</b><small>' + (p.getMonth() + 1) + '.' + p.getDate() + '</small>' +
-        '<button type="button" class="iconbtn sm danger" data-del-dday="' + x.id + '" aria-label="D-Day 삭제">' + MS.icon('close') + '</button></div>';
-    }).join('');
-  }
-
-  function renderPeriod() {
-    var c = ui.cursor;
-    var label = '';
-    if (ui.view === 'week') {
-      var start = MS.addDays(c, -c.getDay());
-      var end = MS.addDays(start, 6);
-      if (start.getMonth() === end.getMonth()) {
-        label = (end.getFullYear()) + '년 ' + (start.getMonth() + 1) + '월 ' + start.getDate() + '일 – ' + end.getDate() + '일';
-      } else {
-        label = start.getFullYear() + '년 ' + (start.getMonth() + 1) + '월 ' + start.getDate() + '일 – ' + end.getFullYear() + '년 ' + (end.getMonth() + 1) + '월 ' + end.getDate() + '일';
-      }
-    } else {
-      label = c.getFullYear() + '년 ' + (c.getMonth() + 1) + '월' + (ui.view === 'agenda' ? ' · 아젠다' : '');
-    }
-    $('#calPeriod').textContent = label;
-    $$('#calViewSeg button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-view') === ui.view); });
-    $('#calMonth').hidden = ui.view !== 'month';
-    $('#calWeek').hidden = ui.view !== 'week';
-    $('#calAgenda').hidden = ui.view !== 'agenda';
-  }
-
-  function renderAll() {
-    renderPeriod();
-    if (ui.view === 'month') renderMonth();
-    else if (ui.view === 'week') renderWeek();
-    else renderAgenda();
-    renderToday(); renderSelected(); renderDday();
-  }
-
-  /* ---------- event modal ---------- */
-  function openEventModal(ev, prefillDate) {
-    var editing = !!ev;
-    var e = ev || {
-      id: null, title: '', date: prefillDate || ui.selected || MS.todayStr(), allDay: false,
-      start: '09:00', end: '10:00', category: 'work', important: false, repeat: 'none', repeatUntil: '', memo: ''
-    };
-    var html = '<div class="modal-head"><h2 id="modalTitle">' + (editing ? '일정 수정' : '새 일정') + '</h2><button type="button" class="iconbtn" data-close aria-label="닫기">' + MS.icon('close') + '</button></div>' +
-      '<div class="form-grid">' +
-      '<label class="field full"><span>제목</span><input type="text" id="calEvTitle" maxlength="80" placeholder="일정 제목" value="' + MS.escAttr(e.title) + '"></label>' +
-      '<label class="field"><span>날짜</span><input type="date" id="calEvDate" value="' + e.date + '"></label>' +
-      '<label class="field"><span>분류</span><select id="calEvCat">' + Object.keys(CATS).map(function (k) {
-        return '<option value="' + k + '"' + (e.category === k ? ' selected' : '') + '>' + CATS[k] + '</option>';
-      }).join('') + '</select></label>' +
-      '<label class="field"><span>시작 시간</span><input type="time" id="calEvStart" value="' + e.start + '"></label>' +
-      '<label class="field"><span>종료 시간</span><input type="time" id="calEvEnd" value="' + e.end + '"></label>' +
-      '<label class="field-check"><input type="checkbox" id="calEvAllDay"' + (e.allDay ? ' checked' : '') + '><span>종일 일정</span></label>' +
-      '<label class="field-check"><input type="checkbox" id="calEvImportant"' + (e.important ? ' checked' : '') + '><span>중요 일정 ★</span></label>' +
-      '<label class="field"><span>반복</span><select id="calEvRepeat">' + Object.keys(REPEATS).map(function (k) {
-        return '<option value="' + k + '"' + (e.repeat === k ? ' selected' : '') + '>' + REPEATS[k] + '</option>';
-      }).join('') + '</select></label>' +
-      '<label class="field" id="calEvUntilField"><span>반복 종료일 (선택)</span><input type="date" id="calEvUntil" value="' + (e.repeatUntil || '') + '"></label>' +
-      '<label class="field full"><span>메모</span><textarea id="calEvMemo" rows="2" maxlength="300" placeholder="장소, 준비물, 참고 메모">' + esc(e.memo) + '</textarea></label>' +
-      '</div>' +
-      '<p class="modal-note">반복 일정은 시작일부터 반복 종료일(비우면 계속)까지 표시됩니다.</p>' +
-      '<div class="modal-foot">' + (editing ? '<button type="button" class="btn ghost" id="calEvDelete" style="margin-right:auto;color:var(--bad)">' + MS.icon('trash') + '삭제</button>' : '') +
-      '<button type="button" class="btn ghost" data-close>취소</button><button type="button" class="btn primary" id="calEvSave">' + MS.icon('check') + (editing ? '수정' : '저장') + '</button></div>';
-
-    var box = MS.openModal(html);
-    function syncFields() {
-      var allDay = box.querySelector('#calEvAllDay').checked;
-      box.querySelector('#calEvStart').disabled = allDay;
-      box.querySelector('#calEvEnd').disabled = allDay;
-      var rep = box.querySelector('#calEvRepeat').value;
-      box.querySelector('#calEvUntilField').hidden = rep === 'none';
-    }
-    syncFields();
-    box.querySelector('#calEvAllDay').addEventListener('change', syncFields);
-    box.querySelector('#calEvRepeat').addEventListener('change', syncFields);
-    $$('[data-close]', box).forEach(function (b) { b.addEventListener('click', MS.closeModal); });
-    box.querySelector('#calEvTitle').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); box.querySelector('#calEvSave').click(); }
-    });
-    box.querySelector('#calEvSave').addEventListener('click', function () {
-      var title = box.querySelector('#calEvTitle').value.trim();
-      var date = box.querySelector('#calEvDate').value;
-      if (!title) { MS.toast('일정 제목을 입력해 주세요', 'err'); box.querySelector('#calEvTitle').focus(); return; }
-      if (!date) { MS.toast('날짜를 골라 주세요', 'err'); return; }
-      var allDay = box.querySelector('#calEvAllDay').checked;
-      var start = box.querySelector('#calEvStart').value || '09:00';
-      var end = box.querySelector('#calEvEnd').value || '10:00';
-      if (!allDay && end < start) { MS.toast('종료 시간은 시작 시간보다 늦어야 해요', 'err'); return; }
-      var repeat = box.querySelector('#calEvRepeat').value;
-      var until = repeat !== 'none' ? box.querySelector('#calEvUntil').value : '';
-      if (until && until < date) { MS.toast('반복 종료일은 시작일보다 빠를 수 없어요', 'err'); return; }
-      var data = {
-        id: e.id || MS.uid('ev'), title: title, date: date, endDate: '', allDay: allDay, start: start, end: end,
-        category: box.querySelector('#calEvCat').value, important: box.querySelector('#calEvImportant').checked,
-        repeat: repeat, repeatUntil: until, memo: box.querySelector('#calEvMemo').value.trim()
-      };
-      if (editing) {
-        var idx = state.events.findIndex(function (x) { return x.id === e.id; });
-        if (idx !== -1) state.events[idx] = data; else state.events.push(data);
-      } else state.events.push(data);
-      ui.selected = date;
-      ui.cursor = MS.parseYMD(date);
-      save(); MS.closeModal(); renderAll();
-      MS.toast(editing ? '일정을 수정했어요' : '일정을 추가했어요');
-    });
-    if (editing) {
-      box.querySelector('#calEvDelete').addEventListener('click', function () {
-        state.events = state.events.filter(function (x) { return x.id !== e.id; });
-        save(); MS.closeModal(); renderAll();
-        MS.toast('일정을 삭제했어요');
-      });
-    }
-  }
-
-  function openDdayModal() {
-    var html = '<div class="modal-head"><h2 id="modalTitle">D-Day 추가</h2><button type="button" class="iconbtn" data-close aria-label="닫기">' + MS.icon('close') + '</button></div>' +
-      '<div class="form-grid">' +
-      '<label class="field full"><span>이름</span><input type="text" id="calDdTitle" maxlength="40" placeholder="예: 기말고사, 제주 여행, 카드 결제일"></label>' +
-      '<label class="field full"><span>날짜</span><input type="date" id="calDdDate" value="' + MS.todayStr() + '"></label>' +
-      '</div>' +
-      '<div class="modal-foot"><button type="button" class="btn ghost" data-close>취소</button><button type="button" class="btn primary" id="calDdSave">' + MS.icon('check') + '추가</button></div>';
-    var box = MS.openModal(html);
-    $$('[data-close]', box).forEach(function (b) { b.addEventListener('click', MS.closeModal); });
-    box.querySelector('#calDdTitle').addEventListener('keydown', function (e) { if (e.key === 'Enter') box.querySelector('#calDdSave').click(); });
-    box.querySelector('#calDdSave').addEventListener('click', function () {
-      var title = box.querySelector('#calDdTitle').value.trim();
-      var day = box.querySelector('#calDdDate').value;
-      if (!title) { MS.toast('D-Day 이름을 입력해 주세요', 'err'); return; }
-      if (!day) { MS.toast('날짜를 골라 주세요', 'err'); return; }
-      state.ddays.push({ id: MS.uid('dd'), title: title, day: day });
-      save(); MS.closeModal(); renderDday();
-      MS.toast('D-Day를 추가했어요');
-    });
-  }
-
-  /* ---------- navigation ---------- */
-  function navigate(dir) {
-    if (ui.view === 'week') ui.cursor = MS.addDays(ui.cursor, dir * 7);
-    else ui.cursor = new Date(ui.cursor.getFullYear(), ui.cursor.getMonth() + dir, 1);
-    renderAll();
-  }
-  function goToday() {
-    ui.cursor = new Date();
-    ui.selected = MS.todayStr();
-    renderAll();
-    MS.toast('오늘로 이동했어요');
-  }
-  function selectDate(ds) {
-    ui.selected = ds;
-    renderAll();
-  }
-
-  /* ---------- init ---------- */
-  function init() {
-    load();
-    $('#calPrev').addEventListener('click', function () { navigate(-1); });
-    $('#calNext').addEventListener('click', function () { navigate(1); });
-    $('#calToday').addEventListener('click', goToday);
-    $('#calViewSeg').addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-view]'); if (!b) return;
-      ui.view = b.getAttribute('data-view');
-      renderAll();
-      MS.toast(b.textContent + ' 보기');
-    });
-    $('#calAddBtn').addEventListener('click', function () { openEventModal(null, ui.selected || MS.todayStr()); });
-    $('#calSelAddBtn').addEventListener('click', function () { openEventModal(null, ui.selected || MS.todayStr()); });
-    $('#calDdayAddBtn').addEventListener('click', openDdayModal);
-
-    $('#calMonth').addEventListener('click', function (e) {
-      var evBtn = e.target.closest('[data-ev]');
-      if (evBtn) { var ev = getEvent(evBtn.getAttribute('data-ev')); if (ev) openEventModal(ev); return; }
-      var cell = e.target.closest('.cal-cell');
-      if (cell) selectDate(cell.getAttribute('data-date'));
-    });
-    $('#calMonth').addEventListener('keydown', function (e) {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      var cell = e.target.closest('.cal-cell');
-      if (cell && e.target === cell) { e.preventDefault(); selectDate(cell.getAttribute('data-date')); }
-    });
-    $('#calWeek').addEventListener('click', function (e) {
-      var evBtn = e.target.closest('[data-ev]');
-      if (evBtn) { var ev = getEvent(evBtn.getAttribute('data-ev')); if (ev) openEventModal(ev); return; }
-      var sel = e.target.closest('[data-select]');
-      if (sel) selectDate(sel.getAttribute('data-select'));
-    });
-    $('#calAgenda').addEventListener('click', function (e) {
-      var evBtn = e.target.closest('[data-ev]');
-      if (evBtn) { var ev = getEvent(evBtn.getAttribute('data-ev')); if (ev) openEventModal(ev); }
-    });
-    $('#calTodayList').addEventListener('click', function (e) {
-      var evBtn = e.target.closest('[data-ev]');
-      if (evBtn) { var ev = getEvent(evBtn.getAttribute('data-ev')); if (ev) openEventModal(ev); }
-    });
-    $('#calSelList').addEventListener('click', function (e) {
-      var evBtn = e.target.closest('[data-ev]');
-      if (evBtn) { var ev = getEvent(evBtn.getAttribute('data-ev')); if (ev) openEventModal(ev); }
-    });
-    $('#calDdayList').addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-del-dday]');
-      if (!btn) return;
-      var id = btn.getAttribute('data-del-dday');
-      state.ddays = state.ddays.filter(function (x) { return x.id !== id; });
-      save(); renderDday();
-      MS.toast('D-Day를 삭제했어요');
-    });
-    renderAll();
-  }
-
-  MS.register({
-    id: 'calendar',
-    init: init,
-    show: function () { renderToday(); renderDday(); if (ui.view === 'month') renderMonth(); },
-    commands: [
-      { group: '캘린더', label: '새 일정 추가', keywords: 'new event 일정', icon: 'plus', run: function () { openEventModal(null, ui.selected || MS.todayStr()); } },
-      { group: '캘린더', label: '오늘로 이동', keywords: 'today 오늘', icon: 'calendar', run: goToday },
-      { group: '캘린더', label: 'D-Day 추가', keywords: 'dday 디데이', icon: 'clock', run: openDdayModal }
-    ],
-    exportData: function () { return { events: state.events, ddays: state.ddays }; },
-    importData: function (d) {
-      if (!d || !Array.isArray(d.events)) return false;
-      MS.store.set(KEY, { events: d.events, ddays: Array.isArray(d.ddays) ? d.ddays : [] });
-      state.events = []; state.ddays = [];
-      load(); renderAll();
-      return true;
-    },
-    count: function () { return state.events.length; }
+HEAD.calendar = () => '<button class="ib" data-a="cmenu" aria-label="더보기">' + ic('more') + '</button><button class="ib pri" data-a="evnew" aria-label="새 일정">' + ic('plus') + '</button>';
+V.calendar = () => {
+  const w = mon(cv.pick), t = cv.view === 'week' && phone() ? md(cv.pick) + ' – ' + (addD(cv.pick, 2).slice(0, 7) === cv.pick.slice(0, 7) ? '' : +addD(cv.pick, 2).slice(5, 7) + '. ') + +addD(cv.pick, 2).slice(8) : cv.view === 'week' ? md(w) + ' – ' + (w.slice(0, 7) === addD(w, 6).slice(0, 7) ? +addD(w, 6).slice(8) + '일' : md(addD(w, 6))) : cv.ym.slice(0, 4) + '년 ' + +cv.ym.slice(5) + '월';
+  return '<div class="cbar"><button class="ib" data-a="cmv" data-v="-1" aria-label="이전">' + ic('back') + '</button><b>' + t + '</b><button class="ib" data-a="cmv" data-v="1" aria-label="다음">' + ic('next') + '</button><button class="btn sm" data-a="ctoday">오늘</button><span class="sp"></span>' + seg('cv', [['month', '월'], ['week', '주'], ['list', '목록']], cv.view, 'sm') + '</div><div class="cgrid"><section class="card cmain">' + ({ month: cMonth, week: cWeek, list: cList })[cv.view]() + '</section><aside class="caside"><section class="card"><h2>' + dayName(cv.pick) + dayNote(cv.pick) + '<button class="ib" data-a="evnew" data-v="' + cv.pick + '" aria-label="이날에 일정 넣기">' + ic('plus') + '</button></h2>' + dayList(cv.pick) + '</section><section class="card"><h2>디데이<button class="ib" data-a="dd" aria-label="디데이 추가">' + ic('plus') + '</button></h2>' + ddList() + '</section></aside></div>';
+};
+const dayNote = k => { const h = holiday(k), l = lunar(k); return '<span>' + (h ? '<em class="bad">' + h + '</em> ' : '') + (l ? '음력 ' + (l.leap ? '윤' : '') + l.m + '. ' + l.d : '') + '</span>'; };
+function dayList(k) { const E = eventsOn(k), T = db.focus.tasks.filter(t => t.due === k && !t.done), X = db.ledger.tx.filter(t => t.date === k && t.type === 'expense'), M = db.mood.entries.filter(m => m.date === k), f = focusOn(k); return (E.map(x => evRow(x, k)).join('') + T.map(tRow).join('') || '<p class="nil s">일정이 없어요</p>') + (X.length || M.length || f ? '<p class="hint l">' + [f && '집중 ' + dur(f), X.length && '쓴 돈 ' + won(sum(X, t => t.amount)), M.length && '기분 ' + avg(M, m => m.score).toFixed(1).replace('.0', '') + '점'].filter(Boolean).join(' · ') + '</p>' : ''); }
+function cMonth() {
+  const s = mon(cv.ym + '-01'), n = Math.ceil((gap(s, cv.ym + '-01') + dim(cv.ym)) / 7) * 7, mx = phone() ? 3 : 4, hw = range(n / 7, w => range(7, j => addD(s, w * 7 + j)).some(k => holiday(k) && eventsOn(k).length) || range(7, j => addD(s, w * 7 + j)).some(k => holiday(k)) && range(7, j => addD(s, w * 7 + j)).some(k => eventsOn(k).some(x => x.e.endDate)));
+  return '<div class="cdow">' + [...'월화수목금토일'].map((d, i) => '<span class="' + (i === 6 ? 'su' : i === 5 ? 'sa' : '') + '">' + d + '</span>').join('') + '</div><div class="cm" style="--r:' + n / 7 + '">' + range(n, i => { const k = addD(s, i), E = eventsOn(k), h = holiday(k), l = lay().includes('lunar') && lunar(k), d = dt(k).getDay(); return '<div class="cc' + (k.slice(0, 7) !== cv.ym ? ' ot' : '') + (k === TD() ? ' td' : '') + (d === 0 || h ? ' su' : d === 6 ? ' sa' : '') + '" role="button" tabindex="0" data-a="cpick" data-v="' + k + '" aria-pressed="' + (k === cv.pick) + '"><span class="n">' + +k.slice(8) + (l ? '<small>' + (l.d === 1 || l.d === 15 ? l.m + '.' + l.d : '') + '</small>' : '') + '</span>' + (h || hw[Math.floor(i / 7)] ? '<em>' + (h ? h.replace(' 대체공휴일', ' 대체').replace('부처님오신날', '석가탄신') : '&nbsp;') + '</em>' : '') + E.slice(0, mx).map(x => '<i class="ce c-' + x.e.category + (x.e.endDate ? ' sp' + (x.s === k ? ' s' : '') + (addD(x.s, spanOf(x.e)) === k ? ' e' : '') : x.e.allDay ? ' al' : '') + '">' + (x.s === k || d === 1 ? esc(x.e.title) : '&nbsp;') + '</i>').join('') + (E.length > mx ? '<u>+' + (E.length - mx) + '</u>' : '') + dayMark(k) + '</div>'; }).join('') + '</div>';
+}
+/* 주: 시간표. 칸을 누르면 그 시각에 넣고, 마우스로 끌면 옮긴다 */
+const HH = 46;
+function lanes(E) { const L = E.map(x => ({ x, a: mins(x.e.start), b: Math.max(mins(x.e.start) + 25, x.e.end > x.e.start ? mins(x.e.end) : mins(x.e.start) + 60) })).sort((p, q) => p.a - q.a || q.b - p.b); let g = [], end = -1; const fin = () => { const c = []; g.forEach(o => { let i = c.findIndex(e => e <= o.a); if (i < 0) i = c.push(0) - 1; c[i] = o.b; o.i = i; }); g.forEach(o => o.n = c.length); g = []; }; L.forEach(o => { if (o.a >= end && g.length) { fin(); end = -1; } g.push(o); end = Math.max(end, o.b); }); fin(); return L; }
+function cWeek() {
+  const n = phone() ? 3 : 7, s = n === 7 ? mon(cv.pick) : cv.pick, D = range(n, i => addD(s, i));
+  return '<div class="wk" style="--n:' + n + ';--h:' + HH + 'px"><div class="wh"><span></span>' + D.map(k => '<button data-a="cpick" data-v="' + k + '" class="' + (k === TD() ? 'td ' : '') + (dt(k).getDay() === 0 || holiday(k) ? 'su' : '') + '" aria-pressed="' + (k === cv.pick) + '">' + WD[dt(k).getDay()] + '<b>' + +k.slice(8) + '</b></button>').join('') + '</div><div class="wa"><span></span>' + D.map(k => '<div>' + (holiday(k) ? '<em>' + holiday(k) + '</em>' : '') + eventsOn(k).filter(x => x.e.allDay || x.e.endDate).map(x => '<i class="ce al c-' + x.e.category + '" data-a="ev" data-v="' + x.e.id + '/' + x.s + '">' + esc(x.e.title) + '</i>').join('') + '</div>').join('') + '</div><div class="wb" data-keepx="wb"><div class="wt">' + range(24, h => '<span>' + (h ? h : '') + '</span>').join('') + '</div>' + D.map(k => '<div class="wc" data-d="' + k + '" data-a="wslot">' + (k === TD() ? '<u class="nowl" style="top:' + nowM() / 60 * HH + 'px"></u>' : '') + lanes(eventsOn(k).filter(x => !x.e.allDay && !x.e.endDate)).map(o => '<button class="we c-' + o.x.e.category + '" data-a="ev" data-v="' + o.x.e.id + '/' + k + '" style="top:' + o.a / 60 * HH + 'px;height:' + Math.max(20, (o.b - o.a) / 60 * HH - 2) + 'px;left:' + o.i / o.n * 100 + '%;width:' + 100 / o.n + '%"><b>' + esc(o.x.e.title) + '</b><small>' + o.x.e.start + '</small></button>').join('') + '</div>').join('') + '</div></div>';
+}
+AFTER.calendar = () => { const b = $('.wb'); if (b && !b.dataset.ok) { b.dataset.ok = 1; if (!b.scrollTop) b.scrollTop = Math.max(0, (Math.min(...[540].concat(range(7, i => addD(mon(cv.pick), i)).flatMap(k => eventsOn(k).filter(x => !x.e.allDay).map(x => mins(x.e.start))))) - 40) / 60 * HH); dragWeek(b); } };
+function dragWeek(b) {
+  b.addEventListener('pointerdown', e => {
+    const t = e.target.closest('.we'); if (!t || e.pointerType === 'touch' || e.button) return; const [id] = t.dataset.v.split('/'), o = ev(id); if (!o || o.repeat !== 'none') return; const y0 = e.clientY, top0 = parseFloat(t.style.top), g = e.clientY - t.getBoundingClientRect().top; let mv = false, day = o.date;
+    const mvf = m => { if (!mv && Math.abs(m.clientY - y0) + Math.abs(m.clientX - e.clientX) < 5) return; mv = true; t.classList.add('drag'); const c = $$('.wc', b).find(x => { const r = x.getBoundingClientRect(); return m.clientX >= r.left && m.clientX < r.right; }); if (c && c !== t.parentNode) c.appendChild(t); if (c) day = c.dataset.d; const y = m.clientY - t.parentNode.getBoundingClientRect().top - g; t.style.top = clamp(Math.round(y / HH * 4) / 4, 0, 23.75) * HH + 'px'; t.style.left = 0; t.style.width = '100%'; $('small', t).textContent = m2hm(parseFloat(t.style.top) / HH * 60); };
+    const up = () => { window.removeEventListener('pointermove', mvf); window.removeEventListener('pointerup', up); if (!mv) return; const kill = x => { x.stopPropagation(); x.preventDefault(); }; window.addEventListener('click', kill, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', kill, true), 80); const st1 = Math.round(parseFloat(t.style.top) / HH * 60), len = o.end > o.start ? mins(o.end) - mins(o.start) : 60; withUndo('calendar', () => { const x = ev(id); x.date = day; x.start = m2hm(st1); x.end = m2hm(Math.min(1439, st1 + len)); }, dayName(day) + ' ' + ko(m2hm(st1)) + '로 옮겼어요'); };
+    window.addEventListener('pointermove', mvf); window.addEventListener('pointerup', up);
   });
-})();
+}
+A.wslot = (v, t, e) => { const m = Math.floor((e.clientY - t.getBoundingClientRect().top) / HH * 2) * 30; A.evnew(t.dataset.d, m2hm(clamp(m || 0, 0, 1410))); };
+function cList() { const D = range(dim(cv.ym), i => cv.ym + '-' + pad(i + 1)).filter(k => eventsOn(k).length || holiday(k)); return D.map(k => '<div class="ag"><div class="' + (k === TD() ? 'td' : dt(k).getDay() === 0 || holiday(k) ? 'su' : '') + '"><b>' + +k.slice(8) + '</b><span>' + WD[dt(k).getDay()] + '</span></div><div>' + (holiday(k) ? '<p class="bad s">' + holiday(k) + '</p>' : '') + eventsOn(k).map(x => evRow(x, k)).join('') + '</div></div>').join('') || '<p class="nil">이달에는 일정이 없어요</p>'; }
+PICK.cv = v => { cv.view = v; render(); }; A.ctoday = () => { calPick(TD()); render(); };
+A.cmv = v => { if (cv.view === 'week') calPick(addD(cv.pick, +v * (phone() ? 3 : 7))); else { cv.ym = addM(cv.ym, +v); cv.pick = cv.ym === TD().slice(0, 7) ? TD() : cv.ym + '-01'; } render(); };
+A.cpick = (k, t) => { if (cv.pick === k && cv.view === 'month' && !phone()) return A.evnew(k); cv.pick = k; if (cv.view === 'month' && k.slice(0, 7) !== cv.ym) cv.ym = k.slice(0, 7); render(); };
+
+/* 일정 쓰기 */
+let ef = null;
+A.evnew = (k, t, o) => { k = k || (cur === 'calendar' ? cv.pick : TD()); if (typeof t !== 'string') t = o = null; const s = t || m2hm(Math.min(1380, Math.ceil((nowM() + 1) / 60) * 60)); evForm(FIX.ev(Object.assign({ id: 'new', date: k, start: k === TD() || t ? s : '09:00', end: m2hm(Math.min(1439, mins(k === TD() || t ? s : '09:00') + 60)), category: 'personal' }, o)), k, true); };
+A.ev = v => { const [id, s] = v.split('/'), e = ev(id); if (e) evForm(e, s, false); };
+function evForm(e, s, nw) {
+  ef = { e, s, nw, cat: false }; const rp = e.repeat === 'weekly' && e.every > 1 ? 'two' : e.lunar ? 'lunar' : e.repeat;
+  sheet(nw ? '새 일정' : '일정', '<form data-f="ev" autocomplete="off"><input class="in tt" id="eT" data-in="evT" maxlength="80" placeholder="내일 3시 치과" value="' + (nw && e.title === '일정' ? '' : esc(e.title)) + '"><div id="eH"></div>' + '<div class="g2"><label class="fld"><span>날짜</span><input type="date" id="eD" value="' + s + '"></label><label class="fld"><span>끝나는 날</span><input type="date" id="eDE" value="' + (e.endDate ? addD(s, spanOf(e)) : s) + '"></label></div>' + sw('eA', '종일', e.allDay, 'evA') + '<div class="g2" id="eTm"' + (e.allDay ? ' hidden' : '') + '><label class="fld"><span>시작</span><input type="time" id="eS" value="' + e.start + '"></label><label class="fld"><span>끝</span><input type="time" id="eE" value="' + e.end + '"></label></div><h3>분류</h3>' + seg('ec', Object.entries(ECATS).map(([k, n]) => [k, '<i class="dot c-' + k + '"></i>' + n]), e.category, 'wrap') + '<h3>반복</h3>' + seg('er', [['none', '안 함'], ['daily', '매일'], ['weekly', '매주'], ['two', '2주마다'], ['monthly', '매달'], ['yearly', '매년']].concat(lunF ? [['lunar', '음력 매년']] : []), rp, 'wrap') + '<div id="eRx"' + (e.repeat === 'none' ? ' hidden' : '') + '><div id="eW"' + (e.repeat === 'weekly' ? '' : ' hidden') + '>' + seg('ew', [1, 2, 3, 4, 5, 6, 0].map(i => [i, WD[i]]), e.wd.length ? e.wd : [dt(s).getDay()], 'many') + '</div><label class="fld"><span>언제까지 (비우면 계속)</span><input type="date" id="eU" value="' + e.repeatUntil + '"></label></div><textarea class="in" id="eM" rows="2" maxlength="500" placeholder="장소, 준비물">' + esc(e.memo) + '</textarea>' + sw('eI', '중요', e.important) + '<div class="btns">' + (nw ? '' : '<button type="button" class="btn bad" data-a="evdel">지우기</button><button type="button" class="btn" data-a="evics" aria-label="휴대폰 달력으로 보내기">' + ic('share') + '</button>') + '<button class="btn pri">저장</button></div></form>', { focus: nw ? '#eT' : '' });
+}
+CH.evA = v => { $('#eTm').hidden = v; }; PICK.er = v => { $('#eRx').hidden = v === 'none'; $('#eW').hidden = !/weekly|two/.test(v); }; PICK.ec = () => { ef.cat = true; };
+/* 제목에 때를 함께 적으면 날짜와 시각을 채워 준다 */
+IN.evT = v => { if (!ef.nw) return; const q = quick(v), h = $('#eH'); if (!q || !/event|dday/.test(q.kind) && !(q.kind === 'todo' && q.d)) { h.innerHTML = ''; if (!ef.cat) pickSet('ec', guessEv(v) === 'other' ? 'personal' : guessEv(v)); return; } ef.q = q; $('#eD').value = q.d; $('#eDE').value = q.d; if (q.s) { $('#eA').checked = false; $('#eTm').hidden = false; $('#eS').value = q.s; $('#eE').value = q.e || m2hm(Math.min(1439, mins(q.s) + 60)); } if (q.r && q.r !== 'none') { pickSet('er', q.r); PICK.er(q.r); if (q.wd.length) $$('[data-pick="ew"] button').forEach(b => b.setAttribute('aria-pressed', q.wd.includes(+b.dataset.v))); } if (!ef.cat) pickSet('ec', guessEv(q.text) === 'other' ? 'personal' : guessEv(q.text)); h.innerHTML = '<p class="qpre"><b>' + esc(q.text) + '</b> ' + dayName(q.d) + (q.s ? ' ' + ko(q.s) : '') + '</p>'; };
+const pickSet = (n, v) => $$('[data-pick="' + n + '"] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(v)));
+FM.ev = () => {
+  let t = inp('eT'); if (!t) return $('#eT').focus(); if (ef.nw && ef.q && $('#eH').innerHTML) t = ef.q.text; const d = inp('eD') || ef.s, de = inp('eDE'), r = picked('er'), ad = on('eA'); let s = inp('eS') || '09:00', en = inp('eE') || '10:00', end2 = de > d ? de : ''; if (!ad && !end2 && en <= s) en = m2hm(Math.min(1439, mins(s) + 60));
+  const wd = /weekly|two/.test(r) ? picked('ew').map(Number) : [], n = FIX.ev({ id: ef.nw ? uid('ev') : ef.e.id, title: t, date: d, endDate: end2, allDay: ad, start: s, end: en, category: picked('ec'), important: on('eI'), repeat: r === 'two' ? 'weekly' : r === 'lunar' ? 'yearly' : r, every: r === 'two' ? 2 : 1, lunar: r === 'lunar', wd: wd.length === 1 && wd[0] === dt(d).getDay() ? [] : wd, repeatUntil: r === 'none' ? '' : inp('eU'), memo: inp('eM'), ex: ef.nw ? [] : ef.e.ex });
+  if (n.repeat === 'weekly' && n.wd.length && !n.wd.includes(dt(d).getDay())) n.date = range(7, i => addD(d, i)).find(k => n.wd.includes(dt(k).getDay()));
+  const fin = m => { closeSheet(); calPick(n.date); save('calendar'); render(); toast(m); }, S = db.calendar.events;
+  if (ef.nw) { S.push(n); return fin(dayName(nextOcc(n, n.date) || n.date) + (n.allDay ? '' : ' ' + ko(n.start)) + '에 넣었어요'); }
+  const o = ef.e, at = ef.s, i = S.indexOf(o); if (o.repeat === 'none') { S[i] = n; return fin('고쳤어요'); }
+  askWhich('어디까지 고칠까요?', w => { if (w === 'one') { o.ex.push(at); S.push(Object.assign(n, { id: uid('ev'), repeat: 'none', wd: [], ex: [], repeatUntil: '', lunar: false, every: 1 })); } else if (w === 'on' && at > o.date) { o.repeatUntil = addD(at, -1); S.push(Object.assign(n, { id: uid('ev'), ex: o.ex.filter(x => x >= at) })); } else { const sh = gap(at, d); n.date = addD(o.date, sh); if (n.endDate) n.endDate = addD(n.date, gap(d, end2)); S[i] = n; } fin('고쳤어요'); });
+};
+let whichF = null; const askWhich = (t, f) => { whichF = f; sheet(t, '<div class="list">' + [['one', '이 일정만'], ['on', '이 날부터 모두'], ['all', '반복 전부']].map(([v, n]) => '<button class="row" data-a="which" data-v="' + v + '"><span class="rb"><b>' + n + '</b></span></button>').join('') + '</div>'); };
+A.which = v => whichF(v);
+A.evdel = () => { const o = ef.e, at = ef.s, del = w => { closeSheet(); withUndo('calendar', () => { if (w === 'one') o.ex.push(at); else if (w === 'on' && at > o.date) o.repeatUntil = addD(at, -1); else db.calendar.events = db.calendar.events.filter(e => e !== o); }, '일정을 지웠어요'); }; if (o.repeat === 'none') del('all'); else askWhich('어디까지 지울까요?', del); };
+/* 디데이 */
+const ddNext = d => { if (d.type === 'year') { const y = TD().slice(0, 4), a = y + d.day.slice(4); return a >= TD() ? a : +y + 1 + d.day.slice(4); } if (d.type === 'lunar') { const l = lunar(d.day), y = +TD().slice(0, 4); if (l) for (const x of [y, y + 1, y + 2]) { const k = findLunar(x, l.m, l.d); if (k && k >= TD()) return k; } } return d.day; };
+const ddText = d => { if (d.type === 'since') return nf(gap(d.day, TD()) + 1) + '일째'; const n = gap(TD(), ddNext(d)); return n === 0 ? 'D-DAY' : n > 0 ? 'D-' + n : 'D+' + -n; };
+const ddMore = d => { if (d.type === 'since') { const n = gap(d.day, TD()) + 1, h = (Math.floor(n / 100) + 1) * 100, x = [h, 1000, 2000, 3000, 5000, 10000].filter(v => v > n).sort((a, b) => a - b)[0]; return nf(x) + '일은 ' + dayName(addD(d.day, x - 1)); } return dayName(ddNext(d)) + (d.type === 'lunar' ? ' · 음력' : d.type === 'year' ? ' · 매년' : ''); };
+const ddSort = () => db.calendar.ddays.slice().sort((a, b) => { const f = d => d.type === 'since' ? 5e4 : (n => n < 0 ? 9e4 - n : n)(gap(TD(), ddNext(d))); return f(a) - f(b); });
+const ddList = () => ddSort().map(d => { const n = d.type === 'since' ? 99 : gap(TD(), ddNext(d)); return '<button class="row" data-a="dd" data-v="' + d.id + '"><span class="rb"><b>' + esc(d.title) + '</b><small>' + ddMore(d) + '</small></span><span class="ddn' + (n >= 0 && n <= 7 ? ' hot' : '') + '">' + ddText(d) + '</span></button>'; }).join('') || '<p class="nil s">시험, 여행, 기념일을 넣어 보세요</p>';
+A.dd = id => { const d = db.calendar.ddays.find(x => x.id === id) || { id: '', title: '', day: TD(), type: 'to' }; sheet(id ? '디데이' : '새 디데이', '<form data-f="dd"><input type="hidden" id="dI" value="' + (d.id || '') + '"><input class="in tt" id="dT" maxlength="40" placeholder="기말고사, 처음 만난 날" value="' + esc(d.title) + '"><label class="fld"><span>날짜</span><input type="date" id="dD" value="' + d.day + '"></label>' + seg('dty', [['to', '그날까지'], ['since', '그날부터'], ['year', '매년']].concat(lunF ? [['lunar', '음력 매년']] : []), d.type, 'wrap') + '<div class="btns">' + (d.id ? '<button type="button" class="btn bad" data-a="dddel" data-v="' + d.id + '">지우기</button>' : '') + '<button class="btn pri">저장</button></div></form>', { focus: '#dT' }); };
+FM.dd = () => { const t = inp('dT'), day = inp('dD'); if (!t || !day) return; const o = { id: inp('dI') || uid('dd'), title: t, day, type: picked('dty') }, L = db.calendar.ddays, i = L.findIndex(x => x.id === o.id); if (i < 0) L.push(o); else L[i] = o; save('calendar'); closeSheet(); render(); };
+A.dddel = id => { closeSheet(); withUndo('calendar', () => { db.calendar.ddays = db.calendar.ddays.filter(d => d.id !== id); }, '디데이를 지웠어요'); };
+/* 더보기: 겹쳐 보기, 빈 시간, 달력 파일 */
+A.cmenu = () => sheet('캘린더', '<h3>달력에 함께 보기</h3>' + seg('lay', LAY.filter(l => l[0] !== 'lunar' || lunF), lay(), 'wrap many') + '<div class="list mt"><button class="row" data-a="free">' + ic('clock') + '<span class="rb"><b>빈 시간 보내기</b><small>약속 잡을 때 되는 시간을 글로 만들어요</small></span></button><button class="row" data-a="icsout">' + ic('down') + '<span class="rb"><b>달력 파일(.ics)로 받기</b></span></button><button class="row" data-a="icsin">' + ic('up') + '<span class="rb"><b>달력 파일 가져오기</b><small>구글·애플 캘린더에서 받은 .ics</small></span></button></div>');
+PICK.lay = () => { db.set.layers = picked('lay'); save('set'); render(); };
+A.free = () => { sheet('빈 시간 보내기', '<div class="g2"><label class="fld"><span>부터</span><input type="time" id="frA" value="10:00" data-ch="free"></label><label class="fld"><span>까지</span><input type="time" id="frB" value="21:00" data-ch="free"></label></div>' + seg('frd', [['7', '7일'], ['14', '2주'], ['we', '주말만'], ['wd', '평일만']], '7') + seg('frm', [['60', '1시간 이상'], ['120', '2시간 이상'], ['180', '3시간 이상']], '60') + '<textarea class="in" id="frT" rows="8"></textarea><button class="btn pri wide" data-a="freego">보내기</button>'); freeMake(); };
+CH.free = PICK.frd = PICK.frm = () => freeMake(); A.freego = () => shareText($('#frT').value);
+function freeMake() { const a = mins(inp('frA') || '10:00'), b = mins(inp('frB') || '21:00'), w = picked('frd'), mn = +picked('frm'), out = []; range(w === '7' ? 7 : 14, i => addD(TD(), i)).filter(k => { const d = dt(k).getDay(); return w === 'we' ? d % 6 === 0 : w === 'wd' ? d % 6 : true; }).forEach(k => { let p = k === TD() ? Math.max(a, Math.ceil(nowM() / 30) * 30) : a; const G = []; if (eventsOn(k).some(x => x.e.allDay && x.e.important)) return; eventsOn(k).filter(x => !x.e.allDay && !x.e.endDate).map(x => [mins(x.e.start), x.e.end > x.e.start ? mins(x.e.end) : mins(x.e.start) + 60]).sort((x, y) => x[0] - y[0]).concat([[b, b]]).forEach(([s, e]) => { s = Math.min(s, b); if (s - p >= mn) G.push(p === a && s === b ? '아무 때나' : ko(m2hm(p)) + '~' + ko(m2hm(s))); p = Math.max(p, e); }); if (G.length) out.push(mdw(k) + ': ' + G.join(', ')); }); $('#frT').value = out.length ? '이때 괜찮아요\n' + out.join('\n') : '되는 시간이 없어요'; }
+const icsT = (k, t) => k.replace(/-/g, '') + (t ? 'T' + t.replace(':', '') + '00' : ''), icsE = s => s.replace(/([\\;,])/g, '\\$1').replace(/\n/g, '\\n');
+function ics(L) { return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Meridian Suite//KO', 'CALSCALE:GREGORIAN', ...L.flatMap(e => { const r = e.lunar ? '' : { daily: 'FREQ=DAILY', weekly: 'FREQ=WEEKLY' + (e.every > 1 ? ';INTERVAL=2' : '') + (e.wd.length ? ';BYDAY=' + e.wd.map(d => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][d]).join() : ''), monthly: 'FREQ=MONTHLY', yearly: 'FREQ=YEARLY' }[e.repeat]; return ['BEGIN:VEVENT', 'UID:' + e.id + '@meridian', 'DTSTAMP:' + icsT(TD(), '00:00'), e.allDay ? 'DTSTART;VALUE=DATE:' + icsT(e.date) : 'DTSTART:' + icsT(e.date, e.start), e.allDay ? 'DTEND;VALUE=DATE:' + icsT(addD(e.endDate || e.date, 1)) : 'DTEND:' + icsT(e.endDate || e.date, e.end), r && 'RRULE:' + r + (e.repeatUntil ? ';UNTIL=' + icsT(e.repeatUntil, '23:59') : ''), ...e.ex.map(k => 'EXDATE' + (e.allDay ? ';VALUE=DATE:' + icsT(k) : ':' + icsT(k, e.start))), 'SUMMARY:' + icsE(e.title), e.memo && 'DESCRIPTION:' + icsE(e.memo), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsE(e.title), 'TRIGGER:' + (e.allDay ? 'PT9H' : '-PT30M'), 'END:VALARM', 'END:VEVENT']; }), 'END:VCALENDAR'].filter(Boolean).join('\r\n'); }
+A.evics = () => { const e = ef.e; closeSheet(); giveFile(fname(e.title) + '.ics', ics([e])); }; A.icsout = () => { closeSheet(); if (!db.calendar.events.length) return toast('일정이 없어요'); giveFile('Meridian 일정.ics', ics(db.calendar.events)); };
+A.icsin = () => pickFile('.ics,text/calendar', f => { const r = new FileReader(); r.onload = () => { const L = readIcs(String(r.result)); closeSheet(); if (!L.length) return toast('일정을 찾지 못했어요'); const has = new Set(db.calendar.events.map(e => e.title + e.date + e.start)), N = L.filter(e => !has.has(e.title + e.date + e.start)); withUndo('calendar', () => db.calendar.events.push(...N), '일정 ' + N.length + '개를 가져왔어요'); }; r.readAsText(f); });
+function readIcs(t) {
+  const un1 = s => s.replace(/\\n/gi, '\n').replace(/\\([\\;,])/g, '$1'); return t.replace(/\r?\n[ \t]/g, '').split('BEGIN:VEVENT').slice(1).map(b => {
+    b = b.split('END:VEVENT')[0].split('BEGIN:VALARM')[0]; const g = n => { const m = new RegExp('^' + n + '([^:\\r\\n]*):(.*)$', 'm').exec(b); return m ? [m[1], m[2].trim()] : null; }, D = v => { if (!v) return null; const m = /(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d))?(?:\d\d)?(Z)?/.exec(v[1]); if (!m) return null; if (m[6]) { const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])); return [key(d), hm(d)]; } return [m[1] + '-' + m[2] + '-' + m[3], m[4] ? m[4] + ':' + m[5] : '']; };
+    const s = D(g('DTSTART')), e = D(g('DTEND')), ti = g('SUMMARY'); if (!s) return null; const rr = (g('RRULE') || ['', ''])[1], fr = (/FREQ=(\w+)/.exec(rr) || [])[1], u = /UNTIL=(\d{4})(\d\d)(\d\d)/.exec(rr), bd = (/BYDAY=([\w,]+)/.exec(rr) || ['', ''])[1], ad = !s[1], last = e ? (ad ? addD(e[0], -1) : e[0]) : s[0], tt = ti ? un1(ti[1]) : '일정';
+    return FIX.ev({ title: tt, date: s[0], endDate: last > s[0] ? last : '', allDay: ad, start: s[1] || '09:00', end: e && e[1] || '10:00', category: guessEv(tt), repeat: { DAILY: 'daily', WEEKLY: 'weekly', MONTHLY: 'monthly', YEARLY: 'yearly' }[fr] || 'none', every: /INTERVAL=2/.test(rr) ? 2 : 1, wd: fr === 'WEEKLY' && bd ? bd.split(',').map(x => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'].indexOf(x)) : [], repeatUntil: u ? u[1] + '-' + u[2] + '-' + u[3] : '', memo: g('DESCRIPTION') ? un1(g('DESCRIPTION')[1]) : '' });
+  }).filter(Boolean);
+}
