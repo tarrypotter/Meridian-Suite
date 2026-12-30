@@ -1,6 +1,6 @@
 /* Meridian Suite v3 서비스 워커: 껍데기 미리 저장, 화면 이동은 네트워크 먼저.
    새 버전은 skipWaiting + clients.claim으로 바로 활성화되고, 페이지는 controllerchange에서 리로드합니다. */
-const VERSION = 'meridian-v3.0.0';
+const VERSION = 'meridian-v3.1.0';
 const V = '?v=3.0.0';
 const SHELL = [
   './', './index.html', './manifest.json', './css/app.css' + V,
